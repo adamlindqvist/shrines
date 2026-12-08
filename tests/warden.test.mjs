@@ -254,3 +254,22 @@ test('light bursts the veil outward and away, stars circle while exposed, and th
     warden.reset();
     assert.equal(handles.veil.getLocalScale().x, 1);
 });
+
+test('every charge ends with exactly one landing, missed or blocked', (t) => {
+    const { warden, player, run, block } = arena(t);
+    warden.phase = 1;
+    player.setPosition(0, 0, 9);
+    const events = [];
+    for (let i = 0; i < 400 && warden.mode !== 'chargeWindup'; i++) events.push(...run(DT));
+    player.setPosition(4, 0, warden.z + 6);
+    events.push(...run(WARDEN.charge.windup + WARDEN.charge.duration + 0.1));
+    assert.equal(events.filter((e) => e === 'chargeLanded').length, 1, 'a missed charge lands once');
+    warden.reset();
+    warden.phase = 1;
+    player.setPosition(0, 0, 9);
+    block(true);
+    const blocked = [];
+    for (let i = 0; i < 600 && warden.mode !== 'dazed'; i++) blocked.push(...run(DT));
+    assert.ok(blocked.includes('blocked'));
+    assert.equal(blocked.filter((e) => e === 'chargeLanded').length, 1, 'a blocked charge lands once');
+});

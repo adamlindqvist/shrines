@@ -7,7 +7,21 @@ import { storyDefinitions } from '../levels/story';
 import type { JourneyDefinition, StoryDefinition } from '../levels/types';
 
 import { createJourneyScene } from './journey';
+import type { JourneyStories } from './journey';
 import { createStoryScene } from './story';
+
+/**
+ * The films the journey plays between areas. Without a store (development previews) every film
+ * plays and nothing is recorded as seen.
+ */
+function betweenAreaFilms(context: AppContext, store?: Pick<StoryStore, 'hasSeen' | 'markSeen'>): JourneyStories {
+    return {
+        list: Object.values(storyDefinitions).filter((s) => s.trigger.type === 'afterLevel'),
+        hasSeen: (id) => store?.hasSeen(id) ?? false,
+        markSeen: (id) => store?.markSeen(id),
+        play: (film, onDone) => createStoryScene(context, film, onDone)
+    };
+}
 
 export type OpeningOptions = {
     /** Development: unlock every area in the level menu. */
@@ -56,12 +70,7 @@ export function createOpeningScene(
                       },
                       // The first film ends in the shrine's light, which the area fades in from.
                       arrival: next === 'play' ? 'light' : undefined,
-                      stories: {
-                          list: Object.values(storyDefinitions).filter((s) => s.trigger.type === 'afterLevel'),
-                          hasSeen: (id) => stories.hasSeen(id),
-                          markSeen: (id) => stories.markSeen(id),
-                          play: (film, onDone) => createStoryScene(context, film, onDone)
-                      }
+                      stories: betweenAreaFilms(context, stories)
                   }
               );
     let active = forceStory || (fresh && !stories.hasSeen(story.id)) ? create('story', 'play') : create('journey');
@@ -112,7 +121,8 @@ export function createStoryPreviewScene(
                 { ...journey, title: undefined },
                 progress,
                 true,
-                { arrival: storyEndTone(story) }
+                // Later films keep playing too, so a preview can run on to the end of the chapter.
+                { arrival: storyEndTone(story), stories: betweenAreaFilms(context) }
             );
             active.resize();
         },

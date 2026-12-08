@@ -715,6 +715,11 @@ export class AdventureGame {
                         this.effects.sand(x, z, palette.cream, WARDEN.slam.radius);
                         this.effects.burst(x, z, palette.duskGlow, 14);
                         break;
+                    case 'chargeLanded':
+                        // It skids to a stop: a ring of dust and a puff of shadow where it lands.
+                        this.effects.sand(x, z, palette.cream, WARDEN.radius * 1.7);
+                        this.effects.burst(x, z, palette.duskGlow, 14);
+                        break;
                     case 'wall':
                         this.effects.sand(x, z, palette.cream);
                         break;

@@ -48,7 +48,16 @@ export type WardenMode =
 
 /** What happened this frame, for effects and drops. */
 export type WardenEvent =
-    'slam' | 'blocked' | 'struckPlayer' | 'wall' | 'exposed' | 'veiled' | 'phaseCleared' | 'defeated';
+    | 'slam'
+    | 'blocked'
+    | 'struckPlayer'
+    | 'wall'
+    /** A charge came to a stop, however it ended. */
+    | 'chargeLanded'
+    | 'exposed'
+    | 'veiled'
+    | 'phaseCleared'
+    | 'defeated';
 
 const smooth = (t: number) => {
     const c = Math.max(0, Math.min(1, t));
@@ -210,6 +219,7 @@ export class WardenController {
                     this.enter('recover', WARDEN.charge.recover);
                     this.cool = WARDEN.charge.cooldown;
                 }
+                if (this.mode !== 'charge') events.push('chargeLanded');
                 break;
             }
             case 'recover':

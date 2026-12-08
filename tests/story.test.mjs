@@ -390,4 +390,8 @@ test('the development shortcut plays any film, then continues where the journey 
     assert.equal(next.args[1], 'dusk-ring');
     assert.equal(next.args[2].title, undefined);
     assert.equal(next.args[5].arrival, 'black');
+    // The arena still closes with its film, even if that film was seen in normal play.
+    const films = next.args[5].stories;
+    assert.ok(films.list.some((s) => s.id === 'light-returns'));
+    assert.equal(films.hasSeen('light-returns'), false);
 });

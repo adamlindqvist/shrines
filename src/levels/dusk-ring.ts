@@ -97,7 +97,7 @@ export const level: LevelDefinition = {
         paused: 'Paus · tryck på en rörelsetangent eller klicka för att fortsätta',
         // Shown only if the closing story has already been seen.
         won: { title: 'Skuggvaktaren är besegrad!', copy: 'Ljuset har börjat återvända. Fortsättning följer…' },
-        over: { title: 'Skuggan vann den här gången', copy: 'Lock in den i ljuset och försök igen – du klarar det!' }
+        over: { title: 'Skuggan vann den här gången', copy: 'Locka in den i ljuset och försök igen – du klarar det!' }
     },
     rules: [
         {
