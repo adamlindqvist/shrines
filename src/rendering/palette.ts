@@ -50,6 +50,11 @@ export function createPalette(resources: SceneResources) {
         m.update();
         return m;
     };
+    // Two-sided cloth so an open mantle shows its lining from any angle.
+    const cape = mat('crimson mantle', '#b8384c', 10);
+    cape.cull = CULLFACE_NONE;
+    cape.twoSidedLighting = true;
+    cape.update();
     // Translucent story crystal; unlit so dusk lighting never muddies it.
     const crystal = mat('amethyst crystal', '#c99bff');
     crystal.useLighting = false;
@@ -104,7 +109,8 @@ export function createPalette(resources: SceneResources) {
         hairGold: mat('honey braids', '#f0b545', 30, 0.08),
         plum: mat('plum armour', '#5e3b73', 48, 0.18),
         plumDark: mat('shadow plum', '#36214a', 30, 0.1),
-        crimson: mat('crimson mantle', '#b8384c', 10),
+        crimson: mat('crimson trim', '#b8384c', 10),
+        cape,
         emberEyes: glow('ember eyes', '#ffd45e', 3),
         duskGlow: glow('dusk violet glow', '#b77cff', 1.6),
         crystal

@@ -234,7 +234,8 @@ class Actor {
         h.head.setLocalEulerAngles(nod - lean * 0.3, 0, 0);
         const cape = restOf(h.cape);
         h.cape.setLocalPosition(cape.position.x, cape.position.y + breathe, cape.position.z);
-        h.cape.setLocalEulerAngles(-6 * this.gait - Math.abs(step) * 4 * this.gait, 0, step * 3 * this.gait);
+        // Positive pitch swings the hem back (-Z), so the mantle trails behind a walk.
+        h.cape.setLocalEulerAngles(6 * this.gait + Math.abs(step) * 4 * this.gait, 0, step * 3 * this.gait);
         for (const [boot, side] of [
             [h.leftBoot, -1],
             [h.rightBoot, 1]
