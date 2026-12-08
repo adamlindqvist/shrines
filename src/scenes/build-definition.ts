@@ -19,6 +19,7 @@ export function buildDefinition(
         plateConnectors: [],
         portals: [],
         slimes: [],
+        hearts: [],
         bridges: [],
         gates: [],
         platforms: []
@@ -66,6 +67,7 @@ export function buildDefinition(
                 break;
             case 'slime':
                 cast.slimes.push(builder.addSlime(object));
+                cast.hearts.push(builder.addHeartPickup(object));
                 break;
             case 'pier':
                 builder.addPier(object);

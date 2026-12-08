@@ -13,7 +13,7 @@ Shrines opens **Mossy Meadow**, a small clearing with a hooded adventurer, two s
 
 5. **Återvägens glänta** (final, `returning-glade`) — a 44 × 44 meadow divided by a protected river, with a gated land crossing in the west and a dormant permanent bridge in the east. Put the sun on the temporary court plate to retrieve the moon from the south-west enclosure. Carry the moon around the resting sun to its temporary crossing plate at (−2, 7), in an open clearing east of the court wall with room to approach from all sides and a sandy trail to the river gate, then bring the sun through the river gate to the northern bridge plate at (14, −8). Both temporary plates together raise the bridge once; it stays up when either stone is removed. Retrieve the moon using the new bridge after the western gate closes, and lock it onto the permanent shrine plate. This readies the permanent sun plate (`requiresPlate: shrine-moon`, `showDependency: true`); retrieve the sun to open the final portal. The sun bridge plate stands beside the bridge approach so the resting stone does not block transport. Removing either temporary stone first remains recoverable via the bridge. No moving platforms or open-water regions are added; river shores and bridge curbs protect the route. Two optional slimes stay in side glades.
 
-Defeating slimes is optional. Remaining hearts carry over between areas. Restarting after a defeat retries the current area with full hearts; restarting after victory returns to the first area with three hearts.
+Defeating slimes is optional, but a slime defeated while a heart is missing drops one (see _Slime combat_). Remaining hearts carry over between areas. Restarting after a defeat retries the current area with full hearts; restarting after victory returns to the first area with three hearts.
 
 ### Saved progress and replay
 
@@ -32,11 +32,20 @@ Defeating slimes is optional. Remaining hearts carry over between areas. Restart
 | Action         | Current baseline                                                                                                                                                                                  |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Movement       | Normalized eight-way input, 8 units/s, exponential smoothing rate 14.                                                                                                                             |
-| Sword          | 0.30 s swing/cooldown: 0.05 s anticipation, 0.12 s active slash, 0.13 s recovery; one hit per enemy per swing.                                                                                    |
+| Sword          | 0.30 s swing (0.05 s anticipation, 0.12 s active slash, 0.13 s recovery) and 0.20 s cooldown, so a new swing may restart the previous one; one hit per enemy per swing.                           |
 | Slime attack   | 0.45 s visible windup, followed by a hit or miss cooldown.                                                                                                                                        |
-| Slime reaction | Squash, knockback, stagger, and a 0.45 s death animation.                                                                                                                                         |
+| Slime reaction | Squash, hop-back knockback, stagger, 0.8 s flashing grace, and a 0.45 s death animation.                                                                                                          |
 | Player damage  | Health feedback, a short shove and burst, and flashing during 1.2 s of invulnerability.                                                                                                           |
 | Puzzle         | Block snaps within 1.0 unit (1.3 while the player stands on the plate, who is then eased out of the box at 6 units/s); switch changes material, portal rises, and effect feedback marks progress. |
+
+## Slime combat
+
+Slimes have three hit points. They notice the player within 4 units, chase, and at 1.15 units squash and quiver through a 0.45 s windup before striking.
+
+- **Grace.** Every sword hit gives the slime 0.8 s of immunity, shown by flashing; swings during grace pass harmlessly through. A plain hit deals one damage, staggers the slime for 0.32 s with a small hop back, and delays its next attack by 0.65 s, so steady swinging can no longer pin a slime in place.
+- **Braced windup.** A slime already winding up takes the damage but keeps its footing: no knockback, no stagger and no cancelled strike. Block it or step out of range.
+- **Daze and counter.** A strike stopped by the shield dazes the slime for 0.9 s: it rocks side to side, stops turning, moving and attacking. The next sword hit is a counter: two damage, a stronger knockback and a gold burst. It ends the daze.
+- **Heart drops.** A slime defeated while the player is missing a heart leaves a hovering strawberry heart where it fell. It pops in over 0.35 s, bobs and sways toward the camera, rides platforms, and restores one heart when the player walks within 0.8 units. At full health it waits untouched. Hearts never exceed the area's maximum, each slime drops at most one per attempt, and reset hides them. Diagnostics report `counters`, `heartsCollected`, waiting `hearts` and each enemy's `dazed`.
 
 ## Shield
 
@@ -44,7 +53,7 @@ Hold either Shift key, the right mouse button, or the touch 🛡️ button to gu
 
 Guard locks facing and halves walking speed, allowing backward and sideways steps. Release to turn normally. A sword swing completes before a held shield rises. Guard prevents sword attacks and grabbing; carrying prevents guard, but the interaction button still releases a held block. Water cannot be blocked.
 
-A blocked strike costs no heart and grants no damage invulnerability. It uses the slime's normal hit recovery (1.5 s), a collision-constrained 0.12-unit shove that refuses water, a 0.18 s shield recoil, fourteen short-lived ivory/gold particles flying outward from the raised shield surface and “Bra blockerat!” feedback. A translucent warm-gold curved barrier outlines the protected cone in front of the hero while guarding; its rim briefly expands on impact. It adds two draw calls only while guarding and uses shared scene-owned materials. The game remains silent. The shield pose, barrier and recoil use gameplay time, freeze on pause and reset with the scene. Pause/focus loss, reset, end states, pointer release/cancellation and lost capture clear held guard input; resuming requires a fresh shield press.
+A blocked strike costs no heart, grants no damage invulnerability and dazes the slime for a counter (see _Slime combat_). It uses the slime's normal hit recovery (1.5 s), a collision-constrained 0.12-unit shove that refuses water, a 0.18 s shield recoil, fourteen short-lived ivory/gold particles flying outward from the raised shield surface and “Bra blockerat!” feedback. A translucent warm-gold curved barrier outlines the protected cone in front of the hero while guarding; its rim briefly expands on impact. It adds two draw calls only while guarding and uses shared scene-owned materials. The game remains silent. The shield pose, barrier and recoil use gameplay time, freeze on pause and reset with the scene. Pause/focus loss, reset, end states, pointer release/cancellation and lost capture clear held guard input; resuming requires a fresh shield press.
 
 ## Animation
 
@@ -52,7 +61,7 @@ Animation is procedural and driven by game state; there are no authored clips.
 
 - **Player stride** is distance-driven, using actual post-collision X/Z displacement (excluding damage shoves and teleports), with alternating foot arcs and direction-aware steps while carrying. The hero rises at most 0.035 world units per footstep (60% while carrying), without side-to-side body roll. Cloth and arms use layered pivots.
 - **Sword** captures heading at swing start. Its upper-body pose compensates for subsequent player turning during the active slash and blends back during recovery. The slash effect fires once on entry to the active phase.
-- **Slimes** hop and squash.
+- **Slimes** hop and squash, flash during post-hit grace, hop back when staggered and rock side to side while dazed.
 - **Dust**: movement kicks up overlapping, varied-size warm-white billows with soft scalloped edges at irregular intervals around ground-level foot contacts along resolved travel, including while carrying. Dust renders over world geometry so plates and raised props cannot hide it. Puffs expand and fade over 0.7 gameplay seconds, freeze on pause, and clear on reset or scene teardown.
 
 ## Collision and ground height

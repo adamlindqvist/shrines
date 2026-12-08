@@ -381,6 +381,12 @@ function gameFixture(t, overrides = {}) {
         }));
     const slime = { entity: new Entity(), body: new Entity() };
     slime.entity.setPosition(8, 0, 8);
+    // Detached entities always report `enabled === false`; mount the heart under a live root.
+    const heartStage = new Entity();
+    heartStage._enabledInHierarchy = true;
+    const heart = { entity: new Entity(), visual: new Entity() };
+    heartStage.addChild(heart.entity);
+    heart.entity.enabled = false;
     const canvas = Object.assign(new EventTarget(), { width: 800, height: 600, focus: noop });
     const game = new AdventureGame({
         context: { canvas, app: { stats: { drawCalls: { total: 0 } } } },
@@ -389,7 +395,16 @@ function gameFixture(t, overrides = {}) {
         palette: {},
         layout: { obstacles: [], animate: noop },
         rig: { camera: new Entity(), sun: new Entity(), follow: noop, reset: noop },
-        cast: { player, blocks, plates, plateConnectors: [], portals: [portal], slimes: [slime], bridges: [] },
+        cast: {
+            player,
+            blocks,
+            plates,
+            plateConnectors: [],
+            portals: [portal],
+            slimes: [slime],
+            hearts: [heart],
+            bridges: []
+        },
         scene: {
             ...meadowScene,
             scenery: [],
@@ -436,7 +451,19 @@ function gameFixture(t, overrides = {}) {
         created
             .find((el) => el.className === className)
             .dispatchEvent(Object.assign(new Event(type), { pointerId: 1, clientX, clientY }));
-    return { game, key, tap, tick, touch, blocks, player, canvas, slime, hud: created.find((el) => el.id === 'hud') };
+    return {
+        game,
+        key,
+        tap,
+        tick,
+        touch,
+        blocks,
+        player,
+        canvas,
+        slime,
+        heart,
+        hud: created.find((el) => el.id === 'hud')
+    };
 }
 
 test('held input moves the pair; pause and blur freeze it, release settles it', (t) => {
@@ -933,7 +960,8 @@ test('pause freezes the attack pose and clock; resume completes it and restart r
 
 const { PlatformController, PLATFORM } = await import('../src/gameplay/platforms.ts');
 const { WATER } = await import('../src/gameplay/adventure.ts');
-const { SlimePack } = await import('../src/gameplay/slimes.ts');
+const { SlimePack, SLIME } = await import('../src/gameplay/slimes.ts');
+const { SWORD } = await import('../src/gameplay/combat.ts');
 
 /** A river strip |z| < 2 across the fixture meadow; the bank starts at z = 2. */
 const river = (x, z) => Math.abs(z) < 2;
@@ -1228,6 +1256,109 @@ test('held shield blocks the frontal strike, preserves hearts and uses slime rec
     tick();
     assert.equal(game.health, 2);
     assert.equal(game.diagnostics().blockedAttacks, 1);
+});
+
+test('a blocked strike dazes the slime and a counter hit deals double damage', (t) => {
+    const { game, key, tap, tick, enemy } = readyShieldFight(t);
+    key('keydown', 'ShiftLeft');
+    tick();
+    assert.equal(game.diagnostics().blockedAttacks, 1);
+    assert.equal(enemy.daze, SLIME.dazeTime);
+    assert.equal(game.diagnostics().enemies[0].dazed, true);
+    // Dazed slimes neither move nor wind up while the player stays close.
+    const at = { x: enemy.x, z: enemy.z };
+    tick(10);
+    assert.deepEqual({ x: enemy.x, z: enemy.z }, at);
+    assert.equal(enemy.windup, 0);
+    key('keyup', 'ShiftLeft');
+    tick();
+    tap('Space');
+    tick(5);
+    assert.equal(enemy.hp, SLIME.health - SWORD.counterDamage);
+    assert.equal(enemy.daze, 0);
+    assert.equal(game.diagnostics().counters, 1);
+});
+
+test('hit slimes flash through a grace period and a winding slime is braced', (t) => {
+    const { game, tap, tick, enemy } = readyShieldFight(t);
+    enemy.windup = 0;
+    enemy.cool = 5;
+    tap('Space');
+    tick(5);
+    assert.equal(enemy.hp, 2);
+    assert.ok(enemy.grace > 0);
+    // Swings during grace pass harmlessly through.
+    tick(15);
+    tap('Space');
+    tick(10);
+    assert.equal(enemy.hp, 2);
+    // Once grace ends, a hit during the windup lands but neither cancels nor knocks back.
+    tick(60);
+    assert.equal(enemy.grace, 0);
+    game.player.moveTo(0, 0);
+    enemy.x = 0;
+    enemy.z = 1;
+    enemy.vx = enemy.vz = 0;
+    enemy.windup = 0.3;
+    tap('Space');
+    tick(5);
+    assert.equal(enemy.hp, 1);
+    assert.ok(enemy.windup > 0);
+    assert.equal(enemy.vz, 0);
+    assert.equal(enemy.hurt, 0);
+});
+
+test('defeated slimes drop a heart only when one is missing; it restores one heart and resets', (t) => {
+    const { game, tap, tick, enemy, heart } = readyShieldFight(t);
+    const kill = () => {
+        enemy.windup = 0;
+        enemy.cool = 5;
+        enemy.grace = 0;
+        enemy.hp = 1;
+        game.player.moveTo(0, 0);
+        game.player.face(0);
+        enemy.x = 0;
+        enemy.z = 1;
+        tap('Space');
+        tick(5);
+    };
+    kill();
+    assert.equal(enemy.hp, 0);
+    assert.equal(heart.entity.enabled, false);
+    assert.equal(game.diagnostics().hearts.length, 0);
+
+    game.reset();
+    game.health = 2;
+    kill();
+    assert.equal(heart.entity.enabled, true);
+    assert.equal(game.diagnostics().hearts.length, 1);
+    // The heart sits where the slime fell; walk onto it after it has popped in.
+    game.player.moveTo(enemy.x, enemy.z);
+    tick(30);
+    assert.equal(game.health, 3);
+    assert.equal(game.diagnostics().heartsCollected, 1);
+    assert.equal(heart.entity.enabled, false);
+
+    game.reset();
+    game.health = 2;
+    kill();
+    assert.equal(heart.entity.enabled, true);
+    game.reset();
+    assert.equal(heart.entity.enabled, false);
+    assert.equal(game.diagnostics().hearts.length, 0);
+    assert.equal(game.health, 3);
+});
+
+test('a waiting heart is left alone at full health', (t) => {
+    const { game, tick, heart } = gameFixture(t);
+    game.health = 2;
+    game.hearts.drop(0, 0, 0);
+    game.health = 3;
+    game.player.moveTo(0, 0);
+    tick(30);
+    assert.equal(heart.entity.enabled, true);
+    assert.equal(game.health, 3);
+    assert.equal(game.diagnostics().heartsCollected, 0);
 });
 
 test('guard locks facing and halves movement, prevents attacks and grabbing, then releases', (t) => {

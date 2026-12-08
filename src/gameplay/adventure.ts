@@ -3,6 +3,7 @@ import type { Entity } from 'playcanvas';
 import type { AppContext } from '../app/context';
 import type { LevelDefinition, SceneDefinition, SceneObject, TitleCard } from '../levels/types';
 import type { AdventurerHandles } from '../objects/adventurer';
+import type { HeartPickupHandles } from '../objects/heart';
 import type { PlateConnectorHandles } from '../objects/plate-connector';
 import type { PortalHandles, PushBlockHandles, SunSwitchHandles } from '../objects/puzzle';
 import type { SlimeHandles } from '../objects/slime';
@@ -19,6 +20,7 @@ import { SHIELD, Shield, Sword } from './combat';
 import { Effects } from './effects';
 import { GateController } from './gates';
 import type { GateHandles } from './gates';
+import { HeartDrops } from './hearts';
 import { Input } from './input';
 import { BridgeController, PortalController, ZoneTracker } from './level-objects';
 import type { BridgeHandles } from './level-objects';
@@ -45,6 +47,8 @@ export const WATER = { sinkTime: 0.7, fallDepth: 2.6, invulnerable: 1.2 };
 export type AdventureCast = {
     player: AdventurerHandles;
     slimes: SlimeHandles[];
+    /** One hidden heart pickup per slime, in the same order. */
+    hearts: HeartPickupHandles[];
     blocks: PushBlockHandles[];
     plates: SunSwitchHandles[];
     plateConnectors: { sourceId: string; handles: PlateConnectorHandles }[];
@@ -91,6 +95,8 @@ export class AdventureGame {
     health: number;
     time = 0;
     kills = 0;
+    counters = 0;
+    heartsCollected = 0;
     splashes = 0;
     private invincible = 0;
     /** Remaining sink time while the player is under after a splash; 0 when on land. */
@@ -112,6 +118,7 @@ export class AdventureGame {
     private readonly shield = new Shield();
     private readonly touch: TouchControls;
     private readonly slimes: SlimePack;
+    private readonly hearts: HeartDrops;
     private readonly puzzle: BlockPuzzle;
     private readonly plateConnectors: PlateConnectorController[];
     private readonly slimeTarget: SlimeTarget;
@@ -137,6 +144,7 @@ export class AdventureGame {
         const walkSpeed = PLAYER.walkSpeed * (context.debug ? PLAYER.debugSpeedScale : 1);
         this.player = new PlayerController(cast.player, this.collision, walkSpeed);
         this.slimes = new SlimePack(cast.slimes, this.collision);
+        this.hearts = new HeartDrops(cast.hearts, (x, z) => this.collision.heightAt(x, z));
         this.puzzleConfig = {
             blocks: this.objects.filter((o) => o.type === 'block'),
             plates: this.objects.filter((o) => o.type === 'plate'),
@@ -269,8 +277,9 @@ export class AdventureGame {
 
         // Combat.
         const p = player.position;
-        this.sword.applyHits(p.x, p.z, this.slimes.slimes, (slime) => this.onSlimeHit(slime));
+        this.sword.applyHits(p.x, p.z, this.slimes.slimes, (slime, countered) => this.onSlimeHit(slime, countered));
         this.slimes.update(dt, this.time, this.slimeTarget);
+        this.collectHearts(dt);
 
         // A lethal slime strike or splash takes precedence over puzzle completion this frame.
         if (this.state !== 'playing') return;
@@ -390,12 +399,16 @@ export class AdventureGame {
             unlocked: this.portals.length > 0 && this.portals.every((p) => p.unlocked),
             grabbed: this.puzzle.grabbed,
             kills: this.kills,
+            counters: this.counters,
+            heartsCollected: this.heartsCollected,
+            hearts: this.hearts.waiting,
             enemies: this.slimes.slimes.map((e, i) => ({
                 id: this.objects.filter((o) => o.type === 'slime')[i].id,
                 x: e.x,
                 z: e.z,
                 hp: e.hp,
-                mode: e.mode
+                mode: e.mode,
+                dazed: e.daze > 0
             })),
             portals: this.portals.map((p) => ({
                 id: p.definition.id,
@@ -485,6 +498,8 @@ export class AdventureGame {
         this.time = 0;
         this.invincible = 0;
         this.kills = 0;
+        this.counters = 0;
+        this.heartsCollected = 0;
         this.splashes = 0;
         this.splash = 0;
         this.splashedWater = false;
@@ -502,6 +517,7 @@ export class AdventureGame {
         this.platforms.forEach((p) => p.reset());
         this.zones.reset();
         this.slimes.reset();
+        this.hearts.reset();
         this.effects.clear();
         this.movementTrail.reset();
         this.input.clear();
@@ -571,16 +587,36 @@ export class AdventureGame {
         }
     }
 
-    private onSlimeHit(slime: Slime) {
+    private onSlimeHit(slime: Slime, countered: boolean) {
         const { palette } = this.deps;
         this.effects.burst(slime.x, slime.z, palette.cream);
+        if (countered) {
+            this.counters++;
+            this.effects.burst(slime.x, slime.z, palette.gold, 14);
+        }
         if (slime.hp === 0) {
             this.kills++;
             slime.death = SLIME.deathTime;
             this.effects.burst(slime.x, slime.z, palette.pink, 12);
+            // A defeated slime leaves a heart only when the player is missing one.
+            if (this.health < this.deps.level.hud.maxHealth)
+                this.hearts.drop(this.slimes.slimes.indexOf(slime), slime.x, slime.z);
         }
     }
 
+    /** Animates dropped hearts and restores one heart per pickup, never above the maximum. */
+    private collectHearts(dt: number) {
+        const max = this.deps.level.hud.maxHealth;
+        const canCollect = this.state === 'playing' && this.splash === 0 && this.health < max;
+        for (const at of this.hearts.update(dt, this.time, this.player.position, canCollect)) {
+            this.health = Math.min(max, this.health + 1);
+            this.heartsCollected++;
+            this.hud.setHealth(this.health);
+            this.effects.burst(at.x, at.z, this.deps.palette.pink, 14);
+        }
+    }
+
+    /** Returns true when the shield blocked the strike. */
     private onPlayerHit(ex: number, ez: number, d: number) {
         if (this.shield.block(-ex, -ez, this.player.heading)) {
             const p = this.player.position;
@@ -599,7 +635,7 @@ export class AdventureGame {
                 this.deps.palette.shieldRim,
                 this.deps.palette.grabSelected
             );
-            return;
+            return true;
         }
         this.health--;
         this.invincible = 1.2;
@@ -615,6 +651,7 @@ export class AdventureGame {
         // Suppress shoves while holding to preserve the grab distance.
         if (!this.puzzle.grabbed) this.player.moveTo(shove.x, shove.z);
         if (this.health <= 0) this.showEnd('over');
+        return false;
     }
 
     /** Water surface height for splash effects; plain islands have no water. */
@@ -644,6 +681,8 @@ export class AdventureGame {
                 e.x += dx;
                 e.z += dz;
             }
+            // Hearts were on the platform before it moved, so test their previous position.
+            this.hearts.shift((x, z) => on(x + dx, z + dz), dx, dz);
         }
     }
 

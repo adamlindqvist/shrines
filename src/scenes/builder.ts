@@ -12,6 +12,7 @@ import { createAdventurer } from '../objects/adventurer';
 import type { PropContext } from '../objects/context';
 import { appendBush, createBushBatch } from '../objects/foliage';
 import { GATE, createGate } from '../objects/gate';
+import { createHeartPickup } from '../objects/heart';
 import { createPlateConnector, PLATE_CONNECTOR } from '../objects/plate-connector';
 import { createFloatingStone, createPier } from '../objects/platform';
 import {
@@ -311,6 +312,11 @@ export class SceneBuilder {
 
     addSlime(at: Placement) {
         return createSlime(this.props, this.place('strawberry slime', at));
+    }
+
+    /** Hidden heart pickup a defeated slime can drop; registers no collision. */
+    addHeartPickup(at: Placement) {
+        return createHeartPickup(this.props, this.place('heart pickup', at));
     }
 
     addPushBlock(at: Placement, symbol: PuzzleSymbol = 'sun') {

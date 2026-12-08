@@ -1,8 +1,9 @@
+import { SLIME } from './slimes';
 import type { Slime } from './slimes';
 
 export const SWORD = {
     swingTime: 0.3,
-    cooldown: 0.3,
+    cooldown: 0.2,
     /** Hits land while the remaining swing time is inside this window. */
     activeFrom: 0.25,
     activeUntil: 0.13,
@@ -10,9 +11,13 @@ export const SWORD = {
     /** Half-angle of the frontal cone, in radians. Targets closer than `pointBlank` are always hit. */
     cone: 1.15,
     pointBlank: 0.6,
-    knockback: 6,
+    knockback: 8,
+    /** A counter hit on a dazed slime knocks it further. */
+    counterKnockback: 11,
     stagger: 0.32,
-    staggerCooldown: 0.65
+    staggerCooldown: 0.65,
+    /** Damage dealt to a slime dazed by a blocked strike. */
+    counterDamage: 2
 };
 
 /** The adventurer's sword: swing timing and a frontal-cone hit test, one hit per slime per swing. */
@@ -54,8 +59,12 @@ export class Sword {
         this.hitThisSwing.clear();
     }
 
-    /** Damages slimes in the swing's cone from (px, pz), calling `onHit` for each new hit. */
-    applyHits(px: number, pz: number, slimes: Slime[], onHit: (slime: Slime) => void) {
+    /**
+     * Damages slimes in the swing's cone from (px, pz), calling `onHit` for each new hit.
+     * Slimes in post-hit grace are untouched; dazed slimes take counter damage; slimes
+     * winding up are braced: they take damage but keep their footing and their strike.
+     */
+    applyHits(px: number, pz: number, slimes: Slime[], onHit: (slime: Slime, countered: boolean) => void) {
         if (this.swing < SWORD.activeUntil || this.swing > SWORD.activeFrom) return;
         const fx = Math.sin(this.heading),
             fz = Math.cos(this.heading);
@@ -63,16 +72,21 @@ export class Sword {
             const dx = e.x - px,
                 dz = e.z - pz,
                 dist = Math.hypot(dx, dz);
-            if (e.hp <= 0 || this.hitThisSwing.has(e) || dist > SWORD.reach) continue;
+            if (e.hp <= 0 || e.grace > 0 || this.hitThisSwing.has(e) || dist > SWORD.reach) continue;
             if (dist > SWORD.pointBlank && (dx * fx + dz * fz) / dist < Math.cos(SWORD.cone)) continue;
             this.hitThisSwing.add(e);
-            e.hp--;
+            const countered = e.daze > 0;
+            e.hp = Math.max(0, e.hp - (countered ? SWORD.counterDamage : 1));
+            e.daze = 0;
+            e.grace = SLIME.hitGrace;
+            onHit(e, countered);
+            if (e.windup > 0 && e.hp > 0) continue;
+            const push = countered ? SWORD.counterKnockback : SWORD.knockback;
             e.hurt = SWORD.stagger;
             e.cool = SWORD.staggerCooldown;
             e.windup = 0;
-            e.vx = (dx / (dist || 1)) * SWORD.knockback;
-            e.vz = (dz / (dist || 1)) * SWORD.knockback;
-            onHit(e);
+            e.vx = (dx / (dist || 1)) * push;
+            e.vz = (dz / (dist || 1)) * push;
         }
     }
 
