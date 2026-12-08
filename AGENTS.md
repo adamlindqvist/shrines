@@ -26,16 +26,16 @@ The intended feel is warm, playful, tactile and welcoming. Movement responds pro
 
 ## Where code belongs
 
-| Location                         | Responsibility                                                                             |
-| -------------------------------- | ------------------------------------------------------------------------------------------ |
-| `src/main.ts`                    | Select the initial scene and start the application.                                        |
-| `src/app/`                       | Shared application services and the single active scene host.                              |
-| `src/rendering/`                 | Procedural geometry, primitives, textures, seeded random, palette, and resource ownership. |
-| `src/objects/`                   | Visual factories that receive dependencies and return entities or typed handles.           |
-| `src/levels/`                    | JSON-compatible scene/level definitions, defaults, validation and journey registry.        |
-| `src/scenes/`                    | Terrain, composition, reusable placement groups, camera/lighting, and scene configuration. |
-| `src/gameplay/`                  | Input, movement, collision, combat, enemies, puzzle rules, effects, and game coordination. |
-| `src/ui/hud.ts`, `src/style.css` | State-driven DOM HUD and its presentation.                                                 |
+| Location                         | Responsibility                                                                               |
+| -------------------------------- | -------------------------------------------------------------------------------------------- |
+| `src/main.ts`                    | Select the initial scene and start the application.                                          |
+| `src/app/`                       | Shared application services and the single active scene host.                                |
+| `src/rendering/`                 | Procedural geometry, primitives, textures, seeded random, palette, and resource ownership.   |
+| `src/objects/`                   | Visual factories that receive dependencies and return entities or typed handles.             |
+| `src/levels/`                    | JSON-compatible scene/level/story definitions, defaults, validation and registries.          |
+| `src/scenes/`                    | Terrain, composition, reusable placement groups, camera/lighting, and scene configuration.   |
+| `src/gameplay/`                  | Input, movement, collision, combat, enemies, puzzle rules, effects, cutscenes, coordination. |
+| `src/ui/hud.ts`, `src/style.css` | State-driven DOM HUD and its presentation.                                                   |
 
 Factories construct visuals; behavior lives in gameplay controllers with explicitly wired dependencies. Extend a builder method or reusable placement helper rather than copying scene construction. New playable levels need only data plus registry entries in `src/levels/index.ts` (see README); definitions are plain JSON-compatible data with no callbacks or PlayCanvas instances, and must not inherit gameplay defaults from Meadow (use `src/levels/defaults.ts`).
 
@@ -51,7 +51,8 @@ Factories construct visuals; behavior lives in gameplay controllers with explici
 - **Update order.** `AdventureGame` coordinates movement, constraints, collision, animation, combat, enemies, puzzle, rules, ambience and camera in a deliberate order; preserve it when adding systems. Area changes are queued until the active update returns.
 - **Ownership and teardown.** Scenes own their root, listeners, HUD, effects, camera post-processing and resources (materials/textures via `SceneResources`). Teardown order: diagnostics, gameplay, camera frame, scene root, tracked resources.
 - **Reset.** Every new subsystem must reset timers, transforms, visibility, health/state, hit tracking, effects and HUD feedback. Restarting during or after an action must not retain its pose or state.
-- **Input.** Use the existing `Input` owner; resume/restart behavior is centralized in `AdventureGame`.
+- **Input.** Use the existing `Input` owner; resume/restart behavior is centralized in `AdventureGame` (story films: in `src/scenes/story.ts`).
+- **Story.** Story films are data (`StoryDefinition`) played by `CutscenePlayer` on the shared frame clock in their own scene; the startup flow lives in `src/scenes/opening.ts`. Keep dialogue short, Swedish and warm, and keep the cast original characters.
 - **PWA.** `vite-plugin-pwa` precaches the whole game. Never force reloads during play; keep icons in `public/` and HUD safe-area insets; verify offline reopening against a production preview when changing PWA behavior.
 
 ## Visual direction

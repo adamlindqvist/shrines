@@ -27,6 +27,16 @@ Defeating slimes is optional, but a slime defeated while a heart is missing drop
 - Development startup overrides (`?level=N`, a non-default `SCENE`, and `shrines.load(...)`) neither read player progress to choose the area nor write it, and do not show the selector.
 - In the default development adventure, the selector allows every journey area for testing, regardless of saved unlocks. Selecting an area does not change saved progress; production keeps the normal unlock restrictions.
 
+## Opening story
+
+- A fresh save (checkpoint Meadow, Meadow not completed) whose browser has not seen the opening story plays it before the journey. The film is recorded in `localStorage` (`shrines.story.v1`) when it ends or is skipped, and Meadow then starts directly in play, without the title card, with an arrival: it fades in from the same warm portal light over `ARRIVAL.fade` seconds while sparkles mark the spawn and the hero pops out of the light. Movement, attacks, shield and slime hits wait until `ARRIVAL.seconds` (1.4) have passed; arrival time runs only while playing, and reset clears it. Returning players get the normal title card. Denied storage keeps the record for the session only.
+- The title card offers **Se berättelsen igen**, which replays the film and returns to the same checkpoint's title card. Area changes, restarts and the area selector never play it.
+- The film (`src/levels/story/intro.ts`) takes place on its own scenery-only island, Utsiktskullen. The hero and Prinsessan Liora walk to the overlook and talk. Dusk falls, Morvak steps out of a dark portal, knocks the hero down with a soft shockwave (no damage), seals the princess in a crystal and takes her through the portal. Daylight returns and the hero stands up. The old shrine's turquoise portal then rises with the same opening as in play, the hero walks into it, and the film fades to warm light for its last line.
+- `CutscenePlayer` (`src/gameplay/cutscene.ts`) runs the steps on the shared frame clock, with `dt` clamped to 0.035 like gameplay. Steps are `say`, `narrate`, `walk`, `face`, `pose`, `wait`, `camera`, `mood`, `fade` (to `black`, `light` or `clear`), `portal`, `shrineOpen`, `appear`, `shockwave`, `capture`, `vanish` (into the dark portal or the shrine) and `parallel`. `shrineOpen` ends once the shrine portal has fully risen. Instant steps chain within a frame. A `parallel` step ends when its slowest child does.
+- Stories open on black and reveal the scene with a `fade` step. Camera shots offset the authored camera on the ground plane and zoom within `STORY_ZOOM` (0.85–1.05) of the shared framing. `mood` eases the lights toward the violet `DUSK` preset of `CameraRig`.
+- Dialogue types out at `CUTSCENE.typeRate` characters per second and never advances by itself. Space, Enter, a click or a tap first completes the line, then continues. Escape or **Hoppa över** ends the film at once. Focus loss pauses the story clock; the next key or tap only resumes.
+- `validateStory` rejects non-scenery objects, points outside `walkBounds`, negative durations, zoom outside `STORY_ZOOM`, unknown actors, and actors that speak or move while offstage.
+
 ## Tuning baseline
 
 | Action         | Current baseline                                                                                                                                                                                  |
@@ -116,8 +126,9 @@ Bridges are Z-aligned and permanently open once activated. Closed bridges rise f
 
 ## States, pause and reset
 
+- An opening story, when it plays, runs as its own scene before the journey and has no game state (see _Opening story_).
 - States are `title`, `playing`, `paused`, `levels` (the area selector), `won`, `over`, and the transient `complete` state used while an area change is queued. Lethal damage takes precedence over puzzle completion in the same frame.
-- The journey's opening area starts in `title` when the journey defines a `title` card: the area is built but frozen behind the splash. Its start button or any key except Escape, Tab or Shift starts play; that key does nothing else (Space does not swing). Tab/Shift+Tab navigate buttons without starting play. Blur and canvas pointer input are ignored. Area changes and restarts skip the splash.
+- The journey's opening area starts in `title` when the journey defines a `title` card: the area is built but frozen behind the splash. Its start button or any key except Escape, Tab or Shift starts play; that key does nothing else (Space does not swing). Tab/Shift+Tab navigate buttons without starting play. Blur and canvas pointer input are ignored. Area changes, restarts and the end of a first-time opening story skip the splash.
 - Gameplay time and ambient animation advance only while playing. Effects freeze while paused but finish after victory or defeat.
 - Pause freezes rules, portals, bridges, platforms and splashes.
 - Reset restores plate pressure, locks, gate positions/collision, bridge positions/collision, platform states and clocks, zone visits and fired rules; clears any splash; and moves the respawn point back to spawn.

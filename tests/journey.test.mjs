@@ -168,3 +168,32 @@ test('Lantern Lake now transitions to the sixth area with remaining hearts and n
     assert.equal(areas[1].hooks.onComplete, undefined);
     assert.equal(progress.checkpoint, 'returning-glade');
 });
+
+test('an opening arrival reaches only the first area, and never alongside a title', (t) => {
+    let saved = null;
+    const storage = { getItem: () => saved, setItem: (_, value) => (saved = value) };
+    const progress = new ProgressStore(adventureJourney.levels, () => storage);
+    const areas = [];
+    globalThis.buildJourneyArea = (_, scene, level, hooks) => {
+        const area = { id: level.id, hooks };
+        areas.push(area);
+        return { update: () => area.update?.(), resize: () => undefined, destroy: () => undefined };
+    };
+    t.after(() => delete globalThis.buildJourneyArea);
+    const untitled = { ...adventureJourney, title: undefined };
+    const journey = createJourneyScene({}, 'meadow', untitled, progress, false, { arrival: true });
+    assert.equal(areas[0].hooks.arrival, true);
+    assert.equal(areas[0].hooks.title, undefined);
+    areas[0].update = () => areas[0].hooks.onComplete(3);
+    journey.update(1 / 60);
+    assert.ok(!areas[1].hooks.arrival, 'later areas arrive through their portal as usual');
+    journey.destroy();
+    const replay = () => undefined;
+    const titled = createJourneyScene({}, 'meadow', adventureJourney, progress, false, {
+        arrival: true,
+        onReplayStory: replay
+    });
+    assert.equal(areas[2].hooks.arrival, false, 'a title splash wins over an arrival');
+    assert.equal(areas[2].hooks.onReplayStory, replay);
+    titled.destroy();
+});

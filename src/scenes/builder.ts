@@ -15,6 +15,7 @@ import { GATE, createGate } from '../objects/gate';
 import { createHeartPickup } from '../objects/heart';
 import { createPlateConnector, PLATE_CONNECTOR } from '../objects/plate-connector';
 import { createFloatingStone, createPier } from '../objects/platform';
+import { createPrincess } from '../objects/princess';
 import {
     LOG_HEIGHT,
     LOG_RADIUS,
@@ -28,6 +29,8 @@ import { createPortal, createPushBlock, createSunSwitch } from '../objects/puzzl
 import type { PlateMode, PuzzleSymbol } from '../objects/puzzle';
 import { BRIDGE, SHRINE, SHRINE_TOP, createShrineDais, createStoneBridge, shrineFront } from '../objects/shrine';
 import { createSlime } from '../objects/slime';
+import { createDarkPortal } from '../objects/story-effects';
+import { createWarlord } from '../objects/warlord';
 import { meshEntity } from '../rendering/geometry';
 import type { NatureModels } from '../rendering/nature-pack';
 import { NATURE_COLLISION } from '../rendering/nature-tuning';
@@ -308,6 +311,19 @@ export class SceneBuilder {
 
     addAdventurer(at: Placement) {
         return createAdventurer(this.props, this.place('little adventurer', at), SHIELD.cone);
+    }
+
+    /** Story cast and effects: visuals only, no collision. */
+    addPrincess(at: Placement) {
+        return createPrincess(this.props, this.place('princess', at));
+    }
+
+    addWarlord(at: Placement) {
+        return createWarlord(this.props, this.place('shadow king', at));
+    }
+
+    addDarkPortal(at: Placement) {
+        return createDarkPortal(this.props, this.place('dark portal', at));
     }
 
     addSlime(at: Placement) {

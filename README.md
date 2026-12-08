@@ -167,6 +167,17 @@ A platform carries whatever rests on it: the player, released blocks and living 
 
 Definitions are validated before creating scene resources. Errors identify the level and invalid field, including missing/wrong references, duplicate IDs, nonfinite dimensions and empty condition groups. Validation does not prove puzzle solvability; play every transport route. `window.meadow` and `#diagnostics` expose object IDs, plate/gate/portal/bridge states, visited zones, activated rules and completion.
 
+## Story films
+
+Story films are plain data too. `src/levels/story/intro.ts` is the opening film. A `StoryDefinition` holds:
+
+- a scenery-only `scene` (its `spawn` places the hero);
+- starting `actors` (`princess`, `warlord`; `hidden: true` waits offstage for an `appear` step);
+- speaker `names`, the dark `portal` position and an optional `shrine` portal (on a dais, `y: 0.45`);
+- a list of `steps` (see the `StoryStep` type in `src/levels/types.ts`).
+
+Register new films in `src/levels/story/index.ts`. Positions are world X/Z, `yaw` is degrees (0 faces the camera) and durations are seconds. Open with a `fade` to `clear`, and wrap beats that should happen together in `parallel`. In development, `?story` or `shrines.story()` plays the opening film even after it has been seen.
+
 ## Low-level scene composition
 
 The following builder API is used by playable levels through their data definitions above.

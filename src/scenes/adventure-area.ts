@@ -2,17 +2,20 @@ import { Color, Entity } from 'playcanvas';
 
 import type { AppContext, SceneInstance } from '../app/context';
 import { AdventureGame } from '../gameplay/adventure';
-import type { AdventureDeps, AdventureDiagnostics } from '../gameplay/adventure';
+import type { AdventureCast, AdventureDeps, AdventureDiagnostics } from '../gameplay/adventure';
 import type { LevelDefinition, SceneDefinition } from '../levels/types';
 import { validateLevel } from '../levels/validate';
 import { BRIDGE } from '../objects/shrine';
 import type { NatureModels } from '../rendering/nature-pack';
 import { createPalette } from '../rendering/palette';
+import type { Palette } from '../rendering/palette';
 import { createRandom } from '../rendering/random';
+import type { Random } from '../rendering/random';
 import { SceneResources } from '../rendering/resources';
 
 import { buildDefinition } from './build-definition';
 import { SceneBuilder } from './builder';
+import type { SceneLayout } from './builder';
 import { CameraRig } from './camera-rig';
 import { createNatureScene } from './nature-scene';
 import { createRiverIsland } from './river-island';
@@ -31,20 +34,41 @@ const PIER_SHORE_MARGIN = 0.6;
 
 type JourneyHooks = Pick<
     AdventureDeps,
-    'initialHealth' | 'onComplete' | 'onLevelCompleted' | 'onRestart' | 'stage' | 'title' | 'levelMenu'
+    | 'initialHealth'
+    | 'onComplete'
+    | 'onLevelCompleted'
+    | 'onRestart'
+    | 'stage'
+    | 'title'
+    | 'levelMenu'
+    | 'onReplayStory'
+    | 'arrival'
 >;
 
-/** Builds a data-authored scene; the level supplies rules, never construction callbacks. */
-export function createAdventureArea(
+/** A constructed scene world: terrain, props, sky, camera rig and the resources it owns. */
+export type AreaWorld = {
+    root: Entity;
+    resources: SceneResources;
+    palette: Palette;
+    rand: Random;
+    builder: SceneBuilder;
+    cast: AdventureCast;
+    /** Available after `finish()`. */
+    layout: SceneLayout;
+    rig: CameraRig;
+    destroy(): void;
+};
+
+/**
+ * Builds a scene definition's world in seeded draw order. `extend` places extra props
+ * (such as cutscene actors) before the builder is finished.
+ */
+export function buildArea(
     context: AppContext,
     scene: SceneDefinition,
-    level: LevelDefinition,
-    hooks: JourneyHooks = {},
-    nature?: NatureModels
-): SceneInstance {
-    validateLevel(level, scene);
-    if (!nature)
-        return createNatureScene(context, (models) => createAdventureArea(context, scene, level, hooks, models));
+    nature: NatureModels,
+    extend?: (builder: SceneBuilder) => void
+): AreaWorld {
     const { app, device } = context;
     const resources = new SceneResources();
     const palette = createPalette(resources);
@@ -85,8 +109,9 @@ export function createAdventureArea(
         seed: scene.seed * 7919 + 17,
         islets: scene.backdrop.islets
     });
+    extend?.(builder);
     const built = builder.finish();
-    const layout = {
+    const layout: SceneLayout = {
         ...built,
         ...(river && {
             water: (x: number, z: number) =>
@@ -107,6 +132,36 @@ export function createAdventureArea(
         sun: { ...c.sun, color: new Color(...c.sun.color) },
         fill: { ...c.fill, color: new Color(...c.fill.color) }
     });
+    return {
+        root,
+        resources,
+        palette,
+        rand,
+        builder,
+        cast,
+        layout,
+        rig,
+        destroy() {
+            rig.destroy();
+            root.destroy();
+            resources.destroy();
+        }
+    };
+}
+
+/** Builds a data-authored scene; the level supplies rules, never construction callbacks. */
+export function createAdventureArea(
+    context: AppContext,
+    scene: SceneDefinition,
+    level: LevelDefinition,
+    hooks: JourneyHooks = {},
+    nature?: NatureModels
+): SceneInstance {
+    validateLevel(level, scene);
+    if (!nature)
+        return createNatureScene(context, (models) => createAdventureArea(context, scene, level, hooks, models));
+    const world = buildArea(context, scene, nature);
+    const { root, rand, palette, layout, rig, cast } = world;
     const game = new AdventureGame({ context, root, rand, palette, layout, rig, cast, scene, level, ...hooks });
     Object.defineProperty(window, 'meadow', { configurable: true, get: () => game.diagnostics() });
     return {
@@ -115,9 +170,7 @@ export function createAdventureArea(
         destroy() {
             delete window.meadow;
             game.destroy();
-            rig.destroy();
-            root.destroy();
-            resources.destroy();
+            world.destroy();
         }
     };
 }

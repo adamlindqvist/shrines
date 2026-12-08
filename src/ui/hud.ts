@@ -26,7 +26,10 @@ export class Hud {
     private readonly levelMenu: HTMLDialogElement;
     private readonly levelsButton: HTMLElement;
     private readonly hasLevels: boolean;
+    private readonly arrival: HTMLElement;
+    private arrivalOpacity = 0;
     private onStart: (() => void) | null = null;
+    private onStory: (() => void) | null = null;
 
     private readonly options: HudOptions;
 
@@ -36,7 +39,7 @@ export class Hud {
         const hud = document.createElement('div');
         hud.id = 'hud';
         hud.classList.toggle('has-levels', !!onLevels);
-        hud.innerHTML = `<section class="health"><div id="hearts"></div></section><button id="levels-button" class="levels-button" hidden>Områden</button><div id="toast"></div><div id="overlay" hidden><div class="end-card"><span class="end-icon">☀️</span><h1 id="end-title"></h1><p id="end-copy"></p><button id="restart">Spela igen <span>↗</span></button><button id="end-levels" class="secondary-button" hidden>Välj område</button></div></div><div id="title" hidden><div class="title-card"><span class="title-icon">☀️</span><div class="title-eyebrow"></div><h1 class="title-name"></h1><p class="title-copy"></p><button id="start"><span class="start-label"></span> <span>↗</span></button><button id="title-levels" class="secondary-button" hidden>Välj område</button><p class="title-hint"><span class="hint-keys"></span><span class="hint-touch"></span></p></div></div><dialog id="level-menu" aria-labelledby="level-menu-title" aria-describedby="level-menu-copy"><div class="level-menu-heading"><h2 id="level-menu-title">Dina områden</h2><button id="close-levels" aria-label="Stäng områdesväljaren" autofocus>✕</button></div><p id="level-menu-copy">Besök en gammal favorit eller fortsätt framåt. Området börjar om när du väljer det.</p><div id="level-list"></div><p class="level-menu-note">Ditt längst nådda område sparas i den här webbläsaren.</p></dialog><output id="diagnostics" aria-hidden="true"></output>`;
+        hud.innerHTML = `<div id="arrival" hidden></div><section class="health"><div id="hearts"></div></section><button id="levels-button" class="levels-button" hidden>Områden</button><div id="toast"></div><div id="overlay" hidden><div class="end-card"><span class="end-icon">☀️</span><h1 id="end-title"></h1><p id="end-copy"></p><button id="restart">Spela igen <span>↗</span></button><button id="end-levels" class="secondary-button" hidden>Välj område</button></div></div><div id="title" hidden><div class="title-card"><span class="title-icon">☀️</span><div class="title-eyebrow"></div><h1 class="title-name"></h1><p class="title-copy"></p><button id="start"><span class="start-label"></span> <span>↗</span></button><button id="title-levels" class="secondary-button" hidden>Välj område</button><button id="title-story" class="secondary-button" hidden>Se berättelsen igen</button><p class="title-hint"><span class="hint-keys"></span><span class="hint-touch"></span></p></div></div><dialog id="level-menu" aria-labelledby="level-menu-title" aria-describedby="level-menu-copy"><div class="level-menu-heading"><h2 id="level-menu-title">Dina områden</h2><button id="close-levels" aria-label="Stäng områdesväljaren" autofocus>✕</button></div><p id="level-menu-copy">Besök en gammal favorit eller fortsätt framåt. Området börjar om när du väljer det.</p><div id="level-list"></div><p class="level-menu-note">Ditt längst nådda område sparas i den här webbläsaren.</p></dialog><output id="diagnostics" aria-hidden="true"></output>`;
         const find = (selector: string) => hud.querySelector<HTMLElement>(selector)!;
         this.hearts = find('#hearts');
         this.toastEl = find('#toast');
@@ -44,6 +47,7 @@ export class Hud {
         this.endTitle = find('#end-title');
         this.endCopy = find('#end-copy');
         this.diagnostics = find('#diagnostics');
+        this.arrival = find('#arrival');
         find('#restart').onclick = onRestart;
         for (const selector of ['#levels-button', '#title-levels', '#end-levels']) {
             const button = find(selector);
@@ -54,6 +58,7 @@ export class Hud {
         this.levelsButton = find('#levels-button');
         this.title = find('#title');
         find('#start').onclick = () => this.onStart?.();
+        find('#title-story').onclick = () => this.onStory?.();
         this.title.addEventListener('transitionend', this.onTitleFaded);
         hud.addEventListener('keydown', this.onButtonKeyDown);
         this.root = hud;
@@ -77,6 +82,14 @@ export class Hud {
         this.toastEl.classList.remove('visible');
     }
 
+    /** Portal-light curtain for an area's arrival; 0 hides it. */
+    setArrival(opacity: number) {
+        if (opacity === this.arrivalOpacity) return;
+        this.arrivalOpacity = opacity;
+        this.arrival.hidden = opacity <= 0;
+        this.arrival.style.opacity = String(opacity);
+    }
+
     showEnd(title: string, copy: string) {
         this.levelsButton.hidden = true;
         this.overlay.hidden = false;
@@ -89,8 +102,8 @@ export class Hud {
         this.levelsButton.hidden = !this.hasLevels;
     }
 
-    /** Shows the title splash; `onStart` runs when its button is pressed. */
-    showTitle(card: TitleCard, onStart: () => void) {
+    /** Shows the title splash; `onStart` runs when its button is pressed, `onStory` offers a story replay. */
+    showTitle(card: TitleCard, onStart: () => void, onStory?: () => void) {
         this.levelsButton.hidden = true;
         const find = (selector: string) => this.title.querySelector<HTMLElement>(selector)!;
         find('.title-eyebrow').textContent = card.eyebrow;
@@ -100,6 +113,8 @@ export class Hud {
         find('.hint-keys').textContent = card.hint;
         find('.hint-touch').textContent = card.touchHint;
         this.onStart = onStart;
+        this.onStory = onStory ?? null;
+        find('#title-story').hidden = !onStory;
         this.title.classList.remove('leaving');
         this.title.hidden = false;
     }
@@ -108,6 +123,7 @@ export class Hud {
     hideTitle() {
         this.levelsButton.hidden = !this.hasLevels;
         this.onStart = null;
+        this.onStory = null;
         if (!this.title.hidden) this.title.classList.add('leaving');
     }
 

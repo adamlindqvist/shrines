@@ -43,6 +43,22 @@ export function createPalette(resources: SceneResources) {
         m.update();
         return m;
     };
+    const glow = (name: string, hex: string, intensity: number) => {
+        const m = mat(name, hex, 60, 0.2);
+        m.emissive.copy(m.diffuse);
+        m.emissiveIntensity = intensity;
+        m.update();
+        return m;
+    };
+    // Translucent story crystal; unlit so dusk lighting never muddies it.
+    const crystal = mat('amethyst crystal', '#c99bff');
+    crystal.useLighting = false;
+    crystal.emissive.copy(crystal.diffuse);
+    crystal.diffuse.set(0, 0, 0);
+    crystal.opacity = 0.5;
+    crystal.blendType = BLEND_NORMAL;
+    crystal.depthWrite = false;
+    crystal.update();
     return {
         shieldVeil: guardMaterial('ivory shield veil', 0.25),
         shieldRim: guardMaterial('golden shield outline', 1),
@@ -81,7 +97,17 @@ export function createPalette(resources: SceneResources) {
         skin: mat('peach face', '#f6c084'),
         boot: mat('chocolate boots', '#6b472a'),
         silver: mat('sword silver', '#d5e3e6', 62, 0.25),
-        foam: mat('river foam', '#c9f1fb', 60, 0.2)
+        foam: mat('river foam', '#c9f1fb', 60, 0.2),
+        // Story cast: the princess's gown and hair, Morvak's armour and the dark portal.
+        gown: mat('rose gown', '#ff9fb0', 20, 0.06),
+        gownLight: mat('blush gown trim', '#ffd0d6', 20, 0.06),
+        hairGold: mat('honey braids', '#f0b545', 30, 0.08),
+        plum: mat('plum armour', '#5e3b73', 48, 0.18),
+        plumDark: mat('shadow plum', '#36214a', 30, 0.1),
+        crimson: mat('crimson mantle', '#b8384c', 10),
+        emberEyes: glow('ember eyes', '#ffd45e', 3),
+        duskGlow: glow('dusk violet glow', '#b77cff', 1.6),
+        crystal
     };
 }
 

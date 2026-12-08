@@ -23,6 +23,9 @@ export type AdventurerHandles = {
     rest: RestTransform[];
 };
 
+/** Uniform scale of the adventurer's visual pivot. */
+export const ADVENTURER_SCALE = 1.35;
+
 export const BOOT_X = 0.16,
     BOOT_Y = 0.13,
     BOOT_Z = 0.025;
@@ -34,7 +37,7 @@ export function createAdventurer(
     guardCone: number
 ): AdventurerHandles {
     const visual = node(root, 'adventurer visual');
-    visual.setLocalScale(1.35, 1.35, 1.35);
+    visual.setLocalScale(ADVENTURER_SCALE, ADVENTURER_SCALE, ADVENTURER_SCALE);
     const leftBoot = node(visual, 'left boot pivot', -BOOT_X, BOOT_Y, BOOT_Z);
     const rightBoot = node(visual, 'right boot pivot', BOOT_X, BOOT_Y, BOOT_Z);
     for (const boot of [leftBoot, rightBoot]) {

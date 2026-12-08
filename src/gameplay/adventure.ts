@@ -2,6 +2,7 @@ import type { Entity } from 'playcanvas';
 
 import type { AppContext } from '../app/context';
 import type { LevelDefinition, SceneDefinition, SceneObject, TitleCard } from '../levels/types';
+import { ADVENTURER_SCALE } from '../objects/adventurer';
 import type { AdventurerHandles } from '../objects/adventurer';
 import type { HeartPickupHandles } from '../objects/heart';
 import type { PlateConnectorHandles } from '../objects/plate-connector';
@@ -34,6 +35,12 @@ import type { Point, PuzzleConfig } from './puzzle';
 import { evaluateCondition, LevelRules } from './rules';
 import { SLIME, SlimePack } from './slimes';
 import type { Slime, SlimeTarget } from './slimes';
+
+/**
+ * Arriving from a story: the area fades in from portal light over `fade` seconds while the
+ * hero pops out of the light between `pop` start and end; control returns after `seconds`.
+ */
+export const ARRIVAL = { seconds: 1.4, fade: 0.8, pop: { start: 0.25, end: 0.75 } };
 
 export type GameState = 'title' | 'playing' | 'paused' | 'levels' | 'won' | 'over' | 'complete';
 
@@ -80,6 +87,10 @@ export type AdventureDeps = {
         choices(): LevelChoice[];
         select(id: string): void;
     };
+    /** Opens with the arrival fade-in (see `ARRIVAL`) instead of a title splash. */
+    arrival?: boolean;
+    /** Offered on the title splash to watch the opening story again. */
+    onReplayStory?: () => void;
     /** Called from the end card; `over` restarts the current area, `won` the whole journey. */
     onRestart?: (after: 'won' | 'over') => void;
 };
@@ -102,6 +113,8 @@ export class AdventureGame {
     /** Remaining sink time while the player is under after a splash; 0 when on land. */
     private splash = 0;
     private splashedWater = false;
+    /** Remaining arrival seconds; input waits until it reaches 0. */
+    private arrival = 0;
     private lastSafe: Point = { x: 0, z: 0 };
     private fps = 60;
     private frameTime = 0;
@@ -174,7 +187,8 @@ export class AdventureGame {
         this.zones = new ZoneTracker(this.objects.filter((o) => o.type === 'zone'));
         this.slimeTarget = {
             entity: cast.player.entity,
-            canBeHit: () => this.state === 'playing' && this.invincible === 0 && this.splash === 0,
+            canBeHit: () =>
+                this.state === 'playing' && this.invincible === 0 && this.splash === 0 && this.arrival === 0,
             hit: (ex, ez, d) => this.onPlayerHit(ex, ez, d)
         };
         this.hud = new Hud(level.hud, () => this.restart(), deps.levelMenu ? () => this.openLevels() : undefined);
@@ -202,7 +216,11 @@ export class AdventureGame {
         this.hud.setHealth(this.health);
         if (deps.title) {
             this.state = 'title';
-            this.hud.showTitle(deps.title, () => this.begin());
+            this.hud.showTitle(deps.title, () => this.begin(), deps.onReplayStory);
+        } else if (deps.arrival) {
+            this.arrival = ARRIVAL.seconds;
+            this.hud.setArrival(1);
+            this.applyArrival();
         }
     }
 
@@ -226,11 +244,12 @@ export class AdventureGame {
             return;
         }
         this.time += dt;
+        if (this.arrival > 0) this.updateArrival(dt);
         this.invincible = Math.max(0, this.invincible - dt);
         this.sword.tick(dt);
         this.shield.update(
             dt,
-            this.input.guarding(),
+            this.input.guarding() && this.arrival === 0,
             !this.puzzle.grabbed && this.sword.swing === 0 && this.splash === 0
         );
         this.touch.setGuarding(this.shield.raised);
@@ -246,7 +265,7 @@ export class AdventureGame {
         else {
             const stride = player.stride(
                 dt,
-                this.input.axis(),
+                this.arrival > 0 ? { x: 0, z: 0 } : this.input.axis(),
                 !this.puzzle.grabbed && !this.shield.raised,
                 this.shield.raised ? SHIELD.walkScale : 1
             );
@@ -503,6 +522,8 @@ export class AdventureGame {
         this.splashes = 0;
         this.splash = 0;
         this.splashedWater = false;
+        this.arrival = 0;
+        this.applyArrival();
         this.lastSafe = { x: scene.spawn.x, z: scene.spawn.z };
         this.sword.reset();
         this.shield.reset();
@@ -562,8 +583,39 @@ export class AdventureGame {
         } else this.unpause();
     }
 
+    /** Sparkles greet the hero on the first arrival frame; the light then clears and the hero pops in. */
+    private updateArrival(dt: number) {
+        if (this.arrival === ARRIVAL.seconds) {
+            const { x, z } = this.deps.scene.spawn;
+            this.effects.burst(x, z, this.deps.palette.teal, 18);
+            this.effects.burst(x, z, this.deps.palette.cream, 10);
+        }
+        this.arrival = Math.max(0, this.arrival - dt);
+        this.applyArrival();
+    }
+
+    private applyArrival() {
+        const t = 1 - this.arrival / ARRIVAL.seconds;
+        const smooth = (v: number) => {
+            const c = Math.max(0, Math.min(1, v));
+            return c * c * (3 - 2 * c);
+        };
+        this.hud.setArrival(this.arrival > 0 ? 1 - smooth((t * ARRIVAL.seconds) / ARRIVAL.fade) : 0);
+        // A soft overshoot reads as stepping out of the doorway without moving the gameplay root.
+        const { start, end } = ARRIVAL.pop;
+        const p = this.arrival > 0 ? Math.max(0, Math.min(1, (t - start) / (end - start))) : 1;
+        const scale = ADVENTURER_SCALE * (p >= 1 ? 1 : 1 + 2.2 * (p - 1) ** 3 + 1.2 * (p - 1) ** 2);
+        this.deps.cast.player.visual.setLocalScale(scale, scale, scale);
+    }
+
     private attack() {
-        if (this.state !== 'playing' || this.splash > 0 || (this.input.guarding() && !this.puzzle.grabbed)) return;
+        if (
+            this.state !== 'playing' ||
+            this.arrival > 0 ||
+            this.splash > 0 ||
+            (this.input.guarding() && !this.puzzle.grabbed)
+        )
+            return;
         if (this.puzzle.interact(this.player.position)) {
             if (this.puzzle.grabbed) {
                 const block = this.puzzle.heldPosition!;

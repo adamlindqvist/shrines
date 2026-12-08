@@ -89,11 +89,15 @@ export class CameraRig {
     readonly fill: Entity;
     private readonly frame: CameraFrame;
     private readonly baseRotation: Quat;
+    private readonly app: AppBase;
+    /** View scale from `frameShot`; 1 is the authored framing. */
+    private zoom = 1;
 
     private readonly options: CameraRigOptions;
 
     constructor(app: AppBase, root: Entity, options: CameraRigOptions) {
         this.options = options;
+        this.app = app;
         const quality = RENDER_QUALITY[renderQuality()];
         app.scene.ambientLight = options.ambient;
         const { camera: view, sun, fill } = options;
@@ -158,7 +162,7 @@ export class CameraRig {
         const { orthoHeight, minVisibleHalfWidth } = this.options.camera;
         const aspectRatio = innerWidth / innerHeight;
         const view = this.camera.camera!;
-        view.orthoHeight = Math.max(orthoHeight, minVisibleHalfWidth / aspectRatio);
+        view.orthoHeight = Math.max(orthoHeight, minVisibleHalfWidth / aspectRatio) * this.zoom;
         // shadowDistance is measured from the camera, not from the followed player.
         // Orthographic zoom-out exposes deeper ground even though the camera stays put.
         this.sun.light!.shadowDistance = shadowDistanceForView(
@@ -180,16 +184,49 @@ export class CameraRig {
         this.camera.setPosition(cp.x + (bx + targetX - cp.x) * blend, by, cp.z + (bz + targetZ - cp.z) * blend);
     }
 
-    /** Snaps back to the authored position and orientation. */
+    /**
+     * Cutscene framing: the authored camera offset by (x, z) on the ground plane, with the
+     * view scaled by `zoom` (below 1 is closer). Gameplay areas never call this.
+     */
+    frameShot(x: number, z: number, zoom: number) {
+        const [bx, by, bz] = this.options.camera.position;
+        this.camera.setPosition(bx + x, by, bz + z);
+        this.zoom = zoom;
+        this.resize();
+    }
+
+    /** Eases the lights from the authored look (0) toward violet dusk (1). */
+    setMood(t: number) {
+        const { ambient, sun, fill } = this.options;
+        const mixed = (from: Color, to: Color) => new Color().lerp(from, to, t);
+        this.app.scene.ambientLight = mixed(ambient, DUSK.ambient);
+        this.sun.light!.color = mixed(sun.color, DUSK.sun.color);
+        this.sun.light!.intensity = sun.intensity + (DUSK.sun.intensity - sun.intensity) * t;
+        this.fill.light!.color = mixed(fill.color, DUSK.fill.color);
+        this.fill.light!.intensity = fill.intensity + (DUSK.fill.intensity - fill.intensity) * t;
+    }
+
+    /** Snaps back to the authored position, orientation, framing and lighting. */
     reset() {
         this.camera.setPosition(...this.options.camera.position);
         this.camera.setLocalRotation(this.baseRotation);
+        if (this.zoom !== 1) {
+            this.zoom = 1;
+            this.resize();
+        }
     }
 
     destroy() {
         this.frame.destroy();
     }
 }
+
+/** Story dusk: dimmer violet light that keeps characters readable. */
+export const DUSK = {
+    ambient: new Color(0.5, 0.44, 0.62),
+    sun: { color: new Color(0.82, 0.66, 0.98), intensity: 0.55 },
+    fill: { color: new Color(0.62, 0.46, 0.9), intensity: 0.2 }
+};
 
 /** The meadow's warm afternoon look, a starting point for other scenes. */
 export const MEADOW_LIGHTING: Omit<CameraRigOptions, 'camera' | 'follow'> = {

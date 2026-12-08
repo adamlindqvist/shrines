@@ -106,3 +106,57 @@ export type TitleCard = {
     touchHint: string;
 };
 export type JourneyDefinition = { levels: string[]; restart: string; title?: TitleCard };
+
+/** Characters a story can direct; the hero always stands at the story scene's spawn. */
+export type StoryActor = 'hero' | 'princess' | 'warlord';
+/** Lighting presets a story eases between. */
+export type StoryMood = 'day' | 'dusk';
+/** Procedural poses, eased in over the step's `seconds` from the actor's rest pose. */
+export type StoryPose = 'rest' | 'nod' | 'gasp' | 'raiseHand' | 'fall' | 'standUp';
+/**
+ * One scripted beat. Positions are world X/Z, `yaw` is degrees (0 faces the camera, +Z),
+ * speeds are world units per second and durations are seconds of story time.
+ */
+export type StoryStep =
+    | { type: 'say'; speaker: StoryActor; text: string }
+    | { type: 'narrate'; text: string }
+    /** `backwards` keeps the current facing, e.g. when pushed. */
+    | { type: 'walk'; actor: StoryActor; to: Point[]; speed: number; backwards?: boolean }
+    | { type: 'face'; actor: StoryActor; yaw: number; seconds: number }
+    | { type: 'pose'; actor: StoryActor; pose: StoryPose; seconds: number }
+    | { type: 'wait'; seconds: number }
+    /** Offsets the authored camera by (x, z) and scales its view by `zoom`; 0 seconds snaps. */
+    | { type: 'camera'; x: number; z: number; zoom: number; seconds: number }
+    | { type: 'mood'; mood: StoryMood; seconds: number }
+    /** `light` fades to warm portal light, matching an area's arrival fade-in. */
+    | { type: 'fade'; to: 'black' | 'light' | 'clear'; seconds: number }
+    /** Opens or closes the dark doorway at `story.portal`. */
+    | { type: 'portal'; open: boolean; seconds: number }
+    /** Shows a hidden actor at the portal, facing `yaw`. */
+    | { type: 'appear'; actor: StoryActor; yaw: number; seconds: number }
+    /** A soft ring of force expanding from `actor`. */
+    | { type: 'shockwave'; actor: StoryActor; seconds: number }
+    /** Seals `actor` in a crystal that then floats with it. */
+    | { type: 'capture'; actor: StoryActor; seconds: number }
+    /** Wakes the turquoise portal on `story.shrine`; ends once it has fully risen. */
+    | { type: 'shrineOpen' }
+    /** Drifts `actor` into the dark portal (default) or the shrine portal and hides it. */
+    | { type: 'vanish'; actor: StoryActor; seconds: number; into?: 'portal' | 'shrine' }
+    | { type: 'parallel'; steps: StoryStep[] };
+export type StoryTrigger = { type: 'newGame' } | { type: 'afterLevel'; level: string };
+/** A short in-engine film, authored as plain data and played by `CutscenePlayer`. */
+export type StoryDefinition = {
+    id: string;
+    trigger: StoryTrigger;
+    /** Scenery-only scene; `spawn` places the hero. */
+    scene: SceneDefinition;
+    /** Starting placements; `hidden` actors wait for an `appear` step. */
+    actors: Partial<Record<Exclude<StoryActor, 'hero'>, Point & { rotation?: number; hidden?: boolean }>>;
+    /** Speaker labels in the dialogue box. */
+    names: Record<StoryActor, string>;
+    /** The dark doorway Morvak uses. */
+    portal: Point;
+    /** A sleeping shrine portal; `y` is its plinth height, e.g. `SHRINE_TOP` on a dais. */
+    shrine?: Point & { y: number; rotation?: number };
+    steps: StoryStep[];
+};

@@ -6,13 +6,22 @@ import { validateLevel } from '../levels/validate';
 
 import { createAdventureArea } from './adventure-area';
 
+/** How the journey's first area opens, when started from the opening flow. */
+export type JourneyOpening = {
+    /** Offered on the title splash to replay the opening story. */
+    onReplayStory?: () => void;
+    /** Fade in from portal light (without a title), continuing a story's ending. */
+    arrival?: boolean;
+};
+
 /** Scene changes happen after update returns, never inside a running game's callback. */
 export function createJourneyScene(
     context: AppContext,
     startAt = 'meadow',
     journey: JourneyDefinition = adventureJourney,
     progress?: ProgressStore,
-    allowLockedLevels = false
+    allowLockedLevels = false,
+    opening: JourneyOpening = {}
 ): SceneInstance {
     if (new Set(journey.levels).size !== journey.levels.length) throw new Error('Journey level IDs must be unique');
     if (!journey.levels.includes(startAt) || !journey.levels.includes(journey.restart))
@@ -25,13 +34,15 @@ export function createJourneyScene(
     }
     let pending: { id: string; health: number } | null = null;
     const maxHealth = levelDefinitions[journey.restart].hud.maxHealth;
-    const create = (id: string, health: number, title?: TitleCard) => {
+    const create = (id: string, health: number, title?: TitleCard, first: JourneyOpening = {}) => {
         const index = journey.levels.indexOf(id);
         const level = levelDefinitions[id];
         return createAdventureArea(context, sceneDefinitions[level.scene], level, {
             initialHealth: health,
             stage: index + 1,
             title,
+            onReplayStory: title && first.onReplayStory,
+            arrival: !title && first.arrival,
             onLevelCompleted: progress ? () => progress.complete(id) : undefined,
             levelMenu: progress
                 ? {
@@ -78,7 +89,8 @@ export function createJourneyScene(
               }
             : {})
     };
-    let active = create(startAt, levelDefinitions[startAt].hud.maxHealth, title);
+    // Only the first area opens with the story replay offer or the arrival from a story.
+    let active = create(startAt, levelDefinitions[startAt].hud.maxHealth, title, opening);
     return {
         update(dt) {
             active.update(dt);

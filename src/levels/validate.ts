@@ -3,7 +3,7 @@ import { PLATFORM } from '../gameplay/platforms';
 import { GATE } from '../objects/gate';
 import { BRIDGE } from '../objects/shrine';
 
-import type { Condition, LevelDefinition, SceneDefinition, SceneObject } from './types';
+import type { Condition, LevelDefinition, SceneDefinition, SceneObject, StoryDefinition, StoryStep } from './types';
 
 /** Validate references before allocating any GPU resources or installing listeners. */
 export function validateLevel(level: LevelDefinition, scene: SceneDefinition) {
@@ -194,4 +194,96 @@ export function validateLevel(level: LevelDefinition, scene: SceneDefinition) {
         }
     }
     condition(level.completion, 'completion');
+}
+
+/** Story scenes hold scenery only; gameplay objects belong to levels. */
+const STORY_SCENERY = new Set<SceneObject['type']>([
+    'tree',
+    'rock',
+    'bush',
+    'bushCluster',
+    'log',
+    'pot',
+    'signpost',
+    'shrineDais'
+]);
+/** Cutscene zoom stays close to the shared adventure framing. */
+export const STORY_ZOOM = { min: 0.85, max: 1.05 };
+
+/** Validate a story before building its scene: actors, timings, framing and walk targets. */
+export function validateStory(story: StoryDefinition) {
+    const fail = (path: string, reason: string): never => {
+        throw new Error(`Story ${story.id}: ${path}: ${reason}`);
+    };
+    const data = (value: unknown, path: string) => {
+        if (typeof value === 'number') {
+            if (!Number.isFinite(value)) fail(path, 'must be finite');
+        } else if (Array.isArray(value)) value.forEach((v, i) => data(v, `${path}[${i}]`));
+        else if (value && typeof value === 'object') {
+            if (Object.getPrototypeOf(value) !== Object.prototype) fail(path, 'requires plain data');
+            for (const [key, v] of Object.entries(value)) data(v, `${path}.${key}`);
+        } else if (value !== null && !['string', 'boolean'].includes(typeof value)) fail(path, 'requires JSON data');
+    };
+    data(story, 'story');
+    const { scene } = story;
+    const b = scene.walkBounds;
+    const inside = (p: { x: number; z: number }, path: string) => {
+        if (p.x < b.minX || p.x > b.maxX || p.z < b.minZ || p.z > b.maxZ) fail(path, 'must lie inside walkBounds');
+    };
+    inside(scene.spawn, 'scene.spawn');
+    inside(story.portal, 'portal');
+    if (story.shrine) inside(story.shrine, 'shrine');
+    for (const [i, object] of [...scene.scenery, ...scene.objects].entries())
+        if (!STORY_SCENERY.has(object.type)) fail(`scene object ${i}`, `${object.type} is not story scenery`);
+    const visible = new Map<string, boolean>([['hero', true]]);
+    for (const [actor, at] of Object.entries(story.actors)) {
+        inside(at, `actors.${actor}`);
+        visible.set(actor, !at.hidden);
+    }
+    for (const actor of visible.keys())
+        if (!story.names[actor as keyof typeof story.names]) fail(`names.${actor}`, 'is required');
+    const seconds = (value: number, path: string) => {
+        if (value < 0) fail(path, 'must not be negative');
+    };
+    const check = (step: StoryStep, path: string) => {
+        if ('actor' in step && !visible.has(step.actor)) fail(`${path}.actor`, `unknown actor ${step.actor}`);
+        if ('seconds' in step) seconds(step.seconds, `${path}.seconds`);
+        switch (step.type) {
+            case 'say':
+                if (!visible.get(step.speaker)) fail(`${path}.speaker`, `${step.speaker} is not on stage`);
+                if (!step.text) fail(`${path}.text`, 'is required');
+                break;
+            case 'narrate':
+                if (!step.text) fail(`${path}.text`, 'is required');
+                break;
+            case 'walk':
+                if (!visible.get(step.actor)) fail(`${path}.actor`, `${step.actor} is not on stage`);
+                if (!step.to.length) fail(`${path}.to`, 'requires at least one point');
+                if (step.speed <= 0) fail(`${path}.speed`, 'must be positive');
+                step.to.forEach((p, i) => inside(p, `${path}.to[${i}]`));
+                break;
+            case 'camera':
+                if (step.zoom < STORY_ZOOM.min || step.zoom > STORY_ZOOM.max)
+                    fail(`${path}.zoom`, `must be within ${STORY_ZOOM.min}–${STORY_ZOOM.max}`);
+                break;
+            case 'appear':
+                if (visible.get(step.actor)) fail(`${path}.actor`, `${step.actor} is already on stage`);
+                visible.set(step.actor, true);
+                break;
+            case 'vanish':
+                if (!visible.get(step.actor)) fail(`${path}.actor`, `${step.actor} is not on stage`);
+                if (step.into === 'shrine' && !story.shrine) fail(`${path}.into`, 'requires story.shrine');
+                visible.set(step.actor, false);
+                break;
+            case 'shrineOpen':
+                if (!story.shrine) fail(path, 'requires story.shrine');
+                break;
+            case 'parallel':
+                if (!step.steps.length) fail(`${path}.steps`, 'requires at least one step');
+                step.steps.forEach((s, i) => check(s, `${path}.steps[${i}]`));
+                break;
+        }
+    };
+    if (!story.steps.length) fail('steps', 'requires at least one step');
+    story.steps.forEach((step, i) => check(step, `steps[${i}]`));
 }
