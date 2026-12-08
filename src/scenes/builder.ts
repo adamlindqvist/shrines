@@ -13,6 +13,7 @@ import type { PropContext } from '../objects/context';
 import { appendBush, createBushBatch } from '../objects/foliage';
 import { GATE, createGate } from '../objects/gate';
 import { createHeartPickup } from '../objects/heart';
+import { createLightPillar, LIGHT_PILLAR } from '../objects/light-pillar';
 import { createPlateConnector, PLATE_CONNECTOR } from '../objects/plate-connector';
 import { createFloatingStone, createPier } from '../objects/platform';
 import { createPrincess } from '../objects/princess';
@@ -30,6 +31,7 @@ import type { PlateMode, PuzzleSymbol } from '../objects/puzzle';
 import { BRIDGE, SHRINE, SHRINE_TOP, createShrineDais, createStoneBridge, shrineFront } from '../objects/shrine';
 import { createSlime } from '../objects/slime';
 import { createDarkPortal } from '../objects/story-effects';
+import { createWarden } from '../objects/warden';
 import { createWarlord } from '../objects/warlord';
 import { meshEntity } from '../rendering/geometry';
 import type { NatureModels } from '../rendering/nature-pack';
@@ -324,6 +326,17 @@ export class SceneBuilder {
 
     addDarkPortal(at: Placement) {
         return createDarkPortal(this.props, this.place('dark portal', at));
+    }
+
+    /** The miniboss; it resolves its own collision, so it registers none. */
+    addWarden(at: Placement) {
+        return createWarden(this.props, this.place('shadow warden', at));
+    }
+
+    /** Light pillar with a solid collision circle; its pool registers nothing. */
+    addLightPillar(at: Placement) {
+        this.obstacles.push({ x: at.x, z: at.z, r: LIGHT_PILLAR.radius });
+        return createLightPillar(this.props, this.place('light pillar', at));
     }
 
     addSlime(at: Placement) {

@@ -195,7 +195,7 @@ test('Drifting Stones platforms wake from the moon plate', () => {
 
 test('Lantern Lake leads into the sixth area and still requires both permanent lanterns', () => {
     const { adventureJourney } = journeyModule;
-    assert.deepEqual(adventureJourney.levels.slice(-2), ['lantern-lake', 'returning-glade']);
+    assert.deepEqual(adventureJourney.levels.slice(-3, -1), ['lantern-lake', 'returning-glade']);
     const level = levelDefinitions['lantern-lake'];
     const scene = sceneDefinitions['lantern-lake'];
     const open = level.rules.find((rule) => rule.actions.some((a) => a.type === 'openPortal'));

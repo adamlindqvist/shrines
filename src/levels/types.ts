@@ -26,6 +26,10 @@ export type PlateDefinition = PuzzlePlate & {
 export type GateDefinition = Placement & { type: 'gate'; id: string; width: number; openWhen: Condition };
 export type PortalDefinition = Placement & { type: 'portal'; id: string; y?: number; locked: boolean; reach?: number };
 export type EnemyDefinition = Point & { type: 'slime'; id: string };
+/** The miniboss; at most one per level. */
+export type WardenDefinition = Point & { type: 'warden'; id: string };
+/** Stone pillar that pours a pool of light while `plate` is active; light breaks a warden's veil. */
+export type LightPillarDefinition = Point & { type: 'lightPillar'; id: string; plate: string };
 export type BridgeDefinition = Point & { type: 'bridge'; id: string; length: number; state: 'closed' | 'open' };
 export type ZoneDefinition = Bounds & { type: 'zone'; id: string; minY: number; maxY: number };
 /**
@@ -57,6 +61,8 @@ export type SceneObject =
     | PlateDefinition
     | PortalDefinition
     | EnemyDefinition
+    | WardenDefinition
+    | LightPillarDefinition
     | BridgeDefinition
     | GateDefinition
     | ZoneDefinition
@@ -108,7 +114,7 @@ export type TitleCard = {
 export type JourneyDefinition = { levels: string[]; restart: string; title?: TitleCard };
 
 /** Characters a story can direct; the hero always stands at the story scene's spawn. */
-export type StoryActor = 'hero' | 'princess' | 'warlord';
+export type StoryActor = 'hero' | 'princess' | 'warlord' | 'warden';
 /** Lighting presets a story eases between. */
 export type StoryMood = 'day' | 'dusk';
 /** Procedural poses, eased in over the step's `seconds` from the actor's rest pose. */
@@ -119,6 +125,8 @@ export type StoryPose = 'rest' | 'nod' | 'gasp' | 'raiseHand' | 'fall' | 'standU
  */
 export type StoryStep =
     | { type: 'say'; speaker: StoryActor; text: string }
+    /** A line from a speaker who is not on stage, such as a voice through a portal. */
+    | { type: 'voice'; speaker: StoryActor; text: string }
     | { type: 'narrate'; text: string }
     /** `backwards` keeps the current facing, e.g. when pushed. */
     | { type: 'walk'; actor: StoryActor; to: Point[]; speed: number; backwards?: boolean }
@@ -152,11 +160,15 @@ export type StoryDefinition = {
     scene: SceneDefinition;
     /** Starting placements; `hidden` actors wait for an `appear` step. */
     actors: Partial<Record<Exclude<StoryActor, 'hero'>, Point & { rotation?: number; hidden?: boolean }>>;
-    /** Speaker labels in the dialogue box. */
-    names: Record<StoryActor, string>;
+    /** Speaker labels in the dialogue box, for every actor that speaks. */
+    names: Partial<Record<StoryActor, string>>;
     /** The dark doorway Morvak uses. */
     portal: Point;
     /** A sleeping shrine portal; `y` is its plinth height, e.g. `SHRINE_TOP` on a dais. */
     shrine?: Point & { y: number; rotation?: number };
     steps: StoryStep[];
+    /** Optional closing card; its button ends the film. */
+    ending?: StoryEnding;
 };
+/** Closing card shown after a film's last step, in the end-card style. */
+export type StoryEnding = { title: string; copy: string; button: string };

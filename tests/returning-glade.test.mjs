@@ -259,7 +259,7 @@ function path(collision, from, target, radius, bodies = []) {
 
 test('the sixth area validates and closed crossings cannot be bypassed', () => {
     validateLevel(level, scene);
-    assert.equal(adventureJourney.levels.at(-1), scene.id);
+    assert.equal(adventureJourney.levels.at(-2), scene.id);
     const h = fixture();
     for (const radius of [PLAYER.radius, PUZZLE.blockRadius]) {
         assert.equal(path(h.collision, scene.spawn, object('moon-box'), radius), null);

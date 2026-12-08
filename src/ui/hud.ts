@@ -82,6 +82,11 @@ export class Hud {
         this.toastEl.classList.remove('visible');
     }
 
+    /** Colour of the arrival curtain: warm portal light or the black of a film's last fade. */
+    setArrivalTone(tone: 'black' | 'light') {
+        this.arrival.dataset.tone = tone;
+    }
+
     /** Portal-light curtain for an area's arrival; 0 hides it. */
     setArrival(opacity: number) {
         if (opacity === this.arrivalOpacity) return;

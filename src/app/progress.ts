@@ -29,13 +29,12 @@ export class ProgressStore {
             const completedThrough = levels.indexOf(checkpoint!);
             let furthest = completedThrough;
             const completed = Array.isArray(data.completedLevelIds) ? data.completedLevelIds : [];
-            // A completed former finale unlocks the newly appended sixth area.
-            if (
-                checkpoint === 'lantern-lake' &&
-                completed.includes('lantern-lake') &&
-                levels[furthest + 1] === 'returning-glade'
-            )
-                furthest++;
+            // A completed former finale unlocks the area appended after it.
+            const appended: Record<string, string> = {
+                'lantern-lake': 'returning-glade',
+                'returning-glade': 'dusk-ring'
+            };
+            if (completed.includes(checkpoint!) && levels[furthest + 1] === appended[checkpoint!]) furthest++;
             this.progress = {
                 version: 1,
                 furthestLevelId: levels[furthest],

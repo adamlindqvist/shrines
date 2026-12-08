@@ -64,6 +64,19 @@ export function createPalette(resources: SceneResources) {
     crystal.blendType = BLEND_NORMAL;
     crystal.depthWrite = false;
     crystal.update();
+    /** Unlit translucent glow for veils, telegraphs and light pools. */
+    const veil = (name: string, hex: string, opacity: number) => {
+        const m = mat(name, hex);
+        m.useLighting = false;
+        m.emissive.copy(m.diffuse);
+        m.diffuse.set(0, 0, 0);
+        m.opacity = opacity;
+        m.blendType = BLEND_NORMAL;
+        m.cull = CULLFACE_NONE;
+        m.depthWrite = false;
+        m.update();
+        return m;
+    };
     return {
         shieldVeil: guardMaterial('ivory shield veil', 0.25),
         shieldRim: guardMaterial('golden shield outline', 1),
@@ -113,7 +126,14 @@ export function createPalette(resources: SceneResources) {
         cape,
         emberEyes: glow('ember eyes', '#ffd45e', 3),
         duskGlow: glow('dusk violet glow', '#b77cff', 1.6),
-        crystal
+        crystal,
+        // Skuggvaktaren and the light pillars that break its veil.
+        shadow: mat('shadow hide', '#3a2650', 24, 0.08),
+        shadowLight: mat('shadow belly', '#5b3d78', 24, 0.08),
+        shadowVeil: veil('shadow veil', '#9a62e6', 0.32),
+        telegraph: veil('violet warning', '#e08cff', 0.5),
+        lightPool: veil('pillar light pool', '#fff0b0', 0.3),
+        pillarLit: glow('pillar crystal lit', '#fff2b8', 2.2)
     };
 }
 

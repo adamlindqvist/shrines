@@ -5,9 +5,11 @@ import type { LevelDefinition, SceneDefinition, SceneObject, TitleCard } from '.
 import { ADVENTURER_SCALE } from '../objects/adventurer';
 import type { AdventurerHandles } from '../objects/adventurer';
 import type { HeartPickupHandles } from '../objects/heart';
+import type { LightPillarHandles } from '../objects/light-pillar';
 import type { PlateConnectorHandles } from '../objects/plate-connector';
 import type { PortalHandles, PushBlockHandles, SunSwitchHandles } from '../objects/puzzle';
 import type { SlimeHandles } from '../objects/slime';
+import type { WardenHandles } from '../objects/warden';
 import type { Palette } from '../rendering/palette';
 import type { Random } from '../rendering/random';
 import type { SceneLayout } from '../scenes/builder';
@@ -18,6 +20,7 @@ import { TouchControls } from '../ui/touch-controls';
 
 import { Collision } from './collision';
 import { SHIELD, Shield, Sword } from './combat';
+import type { FadeTone } from './cutscene';
 import { Effects } from './effects';
 import { GateController } from './gates';
 import type { GateHandles } from './gates';
@@ -25,6 +28,7 @@ import { HeartDrops } from './hearts';
 import { Input } from './input';
 import { BridgeController, PortalController, ZoneTracker } from './level-objects';
 import type { BridgeHandles } from './level-objects';
+import { LightPillar } from './light-pillars';
 import { MovementTrail } from './movement-trail';
 import { PlateConnectorController } from './plate-connectors';
 import { PlatformController } from './platforms';
@@ -35,6 +39,8 @@ import type { Point, PuzzleConfig } from './puzzle';
 import { evaluateCondition, LevelRules } from './rules';
 import { SLIME, SlimePack } from './slimes';
 import type { Slime, SlimeTarget } from './slimes';
+import { WARDEN, WardenController } from './warden';
+import type { WardenEvent } from './warden';
 
 /**
  * Arriving from a story: the area fades in from portal light over `fade` seconds while the
@@ -56,6 +62,10 @@ export type AdventureCast = {
     slimes: SlimeHandles[];
     /** One hidden heart pickup per slime, in the same order. */
     hearts: HeartPickupHandles[];
+    wardens: WardenHandles[];
+    /** Hearts a warden drops as it clears phases. */
+    wardenHearts: HeartPickupHandles[];
+    pillars: LightPillarHandles[];
     blocks: PushBlockHandles[];
     plates: SunSwitchHandles[];
     plateConnectors: { sourceId: string; handles: PlateConnectorHandles }[];
@@ -87,8 +97,8 @@ export type AdventureDeps = {
         choices(): LevelChoice[];
         select(id: string): void;
     };
-    /** Opens with the arrival fade-in (see `ARRIVAL`) instead of a title splash. */
-    arrival?: boolean;
+    /** Opens with the arrival fade-in (see `ARRIVAL`) from this colour, instead of a title splash. */
+    arrival?: FadeTone;
     /** Offered on the title splash to watch the opening story again. */
     onReplayStory?: () => void;
     /** Called from the end card; `over` restarts the current area, `won` the whole journey. */
@@ -132,6 +142,9 @@ export class AdventureGame {
     private readonly touch: TouchControls;
     private readonly slimes: SlimePack;
     private readonly hearts: HeartDrops;
+    private readonly wardens: WardenController[];
+    private readonly wardenHearts: HeartDrops;
+    private readonly pillars: LightPillar[];
     private readonly puzzle: BlockPuzzle;
     private readonly plateConnectors: PlateConnectorController[];
     private readonly slimeTarget: SlimeTarget;
@@ -158,6 +171,13 @@ export class AdventureGame {
         this.player = new PlayerController(cast.player, this.collision, walkSpeed);
         this.slimes = new SlimePack(cast.slimes, this.collision);
         this.hearts = new HeartDrops(cast.hearts, (x, z) => this.collision.heightAt(x, z));
+        this.wardens = this.objects
+            .filter((o) => o.type === 'warden')
+            .map((o, i) => new WardenController(o.id, cast.wardens[i], this.collision));
+        this.wardenHearts = new HeartDrops(cast.wardenHearts, (x, z) => this.collision.heightAt(x, z));
+        this.pillars = this.objects
+            .filter((o) => o.type === 'lightPillar')
+            .map((o, i) => new LightPillar(o, cast.pillars[i]));
         this.puzzleConfig = {
             blocks: this.objects.filter((o) => o.type === 'block'),
             plates: this.objects.filter((o) => o.type === 'plate'),
@@ -218,6 +238,7 @@ export class AdventureGame {
             this.state = 'title';
             this.hud.showTitle(deps.title, () => this.begin(), deps.onReplayStory);
         } else if (deps.arrival) {
+            this.hud.setArrivalTone(deps.arrival);
             this.arrival = ARRIVAL.seconds;
             this.hud.setArrival(1);
             this.applyArrival();
@@ -297,7 +318,11 @@ export class AdventureGame {
         // Combat.
         const p = player.position;
         this.sword.applyHits(p.x, p.z, this.slimes.slimes, (slime, countered) => this.onSlimeHit(slime, countered));
+        for (const warden of this.wardens)
+            if (warden.alive && this.sword.strikes(warden, p.x, p.z, warden.x, warden.z, WARDEN.radius))
+                this.onWardenStruck(warden);
         this.slimes.update(dt, this.time, this.slimeTarget);
+        this.updateWardens(dt);
         this.collectHearts(dt);
 
         // A lethal slime strike or splash takes precedence over puzzle completion this frame.
@@ -326,7 +351,10 @@ export class AdventureGame {
                     .filter((_, i) => plates[i])
                     .map((o) => o.id)
             ),
-            enemyDefeated: new Set(enemies.filter((_, i) => this.slimes.slimes[i].hp === 0).map((o) => o.id)),
+            enemyDefeated: new Set([
+                ...enemies.filter((_, i) => this.slimes.slimes[i].hp === 0).map((o) => o.id),
+                ...this.wardens.filter((w) => w.defeated).map((w) => w.id)
+            ]),
             portalReached: new Set(this.portals.filter((p) => p.reached).map((p) => p.definition.id)),
             zoneVisited: new Set(this.zones.visited)
         };
@@ -336,7 +364,8 @@ export class AdventureGame {
             const bodies = [
                 { x: player.position.x, z: player.position.z, r: PLAYER.radius },
                 ...this.puzzle.blockingBodies(),
-                ...this.slimes.slimes.filter((e) => e.hp > 0).map((e) => ({ x: e.x, z: e.z, r: SLIME.radius }))
+                ...this.slimes.slimes.filter((e) => e.hp > 0).map((e) => ({ x: e.x, z: e.z, r: SLIME.radius })),
+                ...this.wardens.filter((w) => w.alive).map((w) => ({ x: w.x, z: w.z, r: WARDEN.radius }))
             ];
             for (const gate of this.gates)
                 gate.update(dt, evaluateCondition(gate.definition.openWhen, snapshot), bodies);
@@ -420,7 +449,9 @@ export class AdventureGame {
             kills: this.kills,
             counters: this.counters,
             heartsCollected: this.heartsCollected,
-            hearts: this.hearts.waiting,
+            hearts: [...this.hearts.waiting, ...this.wardenHearts.waiting],
+            wardens: this.wardens.map((w) => w.diagnostics()),
+            pillars: this.pillars.map((p) => ({ id: p.definition.id, state: p.state })),
             enemies: this.slimes.slimes.map((e, i) => ({
                 id: this.objects.filter((o) => o.type === 'slime')[i].id,
                 x: e.x,
@@ -539,6 +570,9 @@ export class AdventureGame {
         this.zones.reset();
         this.slimes.reset();
         this.hearts.reset();
+        this.wardens.forEach((w) => w.reset());
+        this.wardenHearts.reset();
+        this.pillars.forEach((p) => p.reset());
         this.effects.clear();
         this.movementTrail.reset();
         this.input.clear();
@@ -656,11 +690,83 @@ export class AdventureGame {
         }
     }
 
+    /** A sword blow on the warden: it hurts only while exposed; the veil turns it aside otherwise. */
+    private onWardenStruck(warden: WardenController) {
+        const { palette } = this.deps;
+        const result = warden.strike();
+        if (result === 'hit') this.effects.burst(warden.x, warden.z, palette.cream, 12);
+        else if (result === 'bounce') this.effects.burst(warden.x, warden.z, palette.duskGlow, 6);
+    }
+
+    /** Lights pillars from their plates, then runs the warden and its effects and drops. */
+    private updateWardens(dt: number) {
+        if (!this.wardens.length && !this.pillars.length) return;
+        const { palette } = this.deps;
+        const plates = this.puzzle.plateStates();
+        const plateIds = this.puzzleConfig.plates.map((plate) => plate.id);
+        for (const pillar of this.pillars)
+            pillar.update(dt, plates[plateIds.indexOf(pillar.definition.plate)] ?? false);
+        for (const warden of this.wardens) {
+            const events: WardenEvent[] = warden.update(dt, this.time, this.slimeTarget, this.pillars);
+            const { x, z } = warden;
+            for (const event of events) {
+                switch (event) {
+                    case 'slam':
+                        this.effects.sand(x, z, palette.cream, WARDEN.slam.radius);
+                        this.effects.burst(x, z, palette.duskGlow, 14);
+                        break;
+                    case 'wall':
+                        this.effects.sand(x, z, palette.cream);
+                        break;
+                    case 'exposed':
+                        // The veil shatters into violet shards over a ring of golden sparks.
+                        this.effects.burst(x, z, palette.duskGlow, 26);
+                        this.effects.burst(x, z, palette.gold, 22);
+                        this.effects.sand(x, z, palette.pillarLit, WARDEN.radius * 1.6);
+                        break;
+                    case 'veiled':
+                        this.effects.burst(x, z, palette.duskGlow, 12);
+                        break;
+                    case 'phaseCleared':
+                        this.effects.burst(x, z, palette.gold, 18);
+                        if (this.health < this.deps.level.hud.maxHealth) this.wardenHearts.drop(warden.phase - 1, x, z);
+                        break;
+                    case 'defeated':
+                        this.kills++;
+                        this.effects.burst(x, z, palette.gold, 30);
+                        this.effects.burst(x, z, palette.duskGlow, 20);
+                        break;
+                }
+            }
+            // The warden's bulk is solid: the player is eased out rather than walking through it.
+            if (!warden.alive || this.splash > 0) continue;
+            const p = this.player.position;
+            const dx = p.x - x,
+                dz = p.z - z,
+                d = Math.hypot(dx, dz),
+                min = WARDEN.radius + PLAYER.radius;
+            if (d >= min) continue;
+            const nx = d > 1e-4 ? dx / d : 0,
+                nz = d > 1e-4 ? dz / d : 1;
+            const out = this.puzzle.resolvePlayer({ x: x + nx * min, z: z + nz * min }, p, true);
+            this.player.moveTo(out.x, out.z);
+            // Against a rock, tree or box edge the hero cannot move: the warden yields instead.
+            const overlap = min - Math.hypot(out.x - x, out.z - z);
+            if (overlap > 0.02) warden.giveWay(-nx, -nz, overlap);
+        }
+    }
+
     /** Animates dropped hearts and restores one heart per pickup, never above the maximum. */
     private collectHearts(dt: number) {
         const max = this.deps.level.hud.maxHealth;
         const canCollect = this.state === 'playing' && this.splash === 0 && this.health < max;
-        for (const at of this.hearts.update(dt, this.time, this.player.position, canCollect)) {
+        const fromSlimes = this.hearts.update(dt, this.time, this.player.position, canCollect);
+        // One heart per frame: the warden's wait while a slime heart was just taken.
+        const collected = [
+            ...fromSlimes,
+            ...this.wardenHearts.update(dt, this.time, this.player.position, canCollect && !fromSlimes.length)
+        ];
+        for (const at of collected) {
             this.health = Math.min(max, this.health + 1);
             this.heartsCollected++;
             this.hud.setHealth(this.health);

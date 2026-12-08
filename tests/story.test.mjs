@@ -26,10 +26,11 @@ const { CutscenePlayer, CUTSCENE } = await import('../src/gameplay/cutscene.ts')
 const { StoryStore, STORY_KEY } = await import('../src/app/story-progress.ts');
 const { ProgressStore } = await import('../src/app/progress.ts');
 const { adventureJourney } = await import('../src/levels/index.ts');
-const { createOpeningScene } = await import('../src/scenes/opening.ts');
+const { createOpeningScene, createStoryPreviewScene } = await import('../src/scenes/opening.ts');
 const { createAdventurer } = await import('../src/objects/adventurer.ts');
 const { createPrincess } = await import('../src/objects/princess.ts');
 const { createWarlord } = await import('../src/objects/warlord.ts');
+const { createWarden } = await import('../src/objects/warden.ts');
 const { createCrystal, createDarkPortal, createShockwave } = await import('../src/objects/story-effects.ts');
 const { createPalette } = await import('../src/rendering/palette.ts');
 const { SceneResources } = await import('../src/rendering/resources.ts');
@@ -71,13 +72,15 @@ function fixture(t, story = intro) {
         if (at.rotation) e.setEulerAngles(0, at.rotation, 0);
         return e;
     };
-    const princess = createPrincess(props, place('princess', story.actors.princess));
+    const { princess: p, warlord: w, warden: g } = story.actors;
+    const princess = p && createPrincess(props, place('princess', p));
     const cast = {
         hero: createAdventurer(props, place('hero', story.scene.spawn), 1),
         princess,
-        warlord: createWarlord(props, place('warlord', story.actors.warlord)),
+        warlord: w && createWarlord(props, place('warlord', w)),
+        warden: g && createWarden(props, place('warden', g)),
         portal: createDarkPortal(props, place('portal', story.portal)),
-        crystal: createCrystal(props, princess.entity),
+        crystal: createCrystal(props, princess?.entity ?? root),
         shockwave: createShockwave(props, root),
         shrine: {
             progress: 0,
@@ -94,13 +97,15 @@ function fixture(t, story = intro) {
     const moods = [];
     const fades = [];
     const tones = [];
+    const endings = [];
     const lines = [];
     let hidden = 0;
     const camera = { frameShot: (x, z, zoom) => shots.push({ x, z, zoom }), setMood: (m) => moods.push(m) };
     const screen = {
         say: (line) => lines.push({ ...line }),
         hideDialogue: () => hidden++,
-        fade: (opacity, tone) => fades.push(opacity) && tones.push(tone)
+        fade: (opacity, tone) => fades.push(opacity) && tones.push(tone),
+        ending: (card) => endings.push(card)
     };
     let finished = 0;
     const player = new CutscenePlayer(story, cast, camera, screen, () => finished++);
@@ -112,7 +117,19 @@ function fixture(t, story = intro) {
     const run = (seconds) => {
         for (let s = 0; s < seconds; s += 1 / 60) player.update(1 / 60);
     };
-    return { player, cast, shots, moods, fades, tones, lines, run, finished: () => finished, hidden: () => hidden };
+    return {
+        player,
+        cast,
+        shots,
+        moods,
+        fades,
+        tones,
+        endings,
+        lines,
+        run,
+        finished: () => finished,
+        hidden: () => hidden
+    };
 }
 
 test('the film opens on black, fades in, and waits on narration until the player continues', (t) => {
@@ -277,7 +294,7 @@ test('a fresh save watches the intro once, then goes straight into play', (t) =>
     assert.equal(scenes[1].name, 'createJourneyScene');
     assert.equal(scenes[1].args[1], 'meadow');
     assert.equal(scenes[1].args[2].title, undefined, 'no title splash after the first film');
-    assert.equal(scenes[1].args[5].arrival, true, 'the area fades in from the shrine light');
+    assert.equal(scenes[1].args[5].arrival, 'light', 'the area fades in from the shrine light');
     assert.deepEqual(scenes[1].args[2].levels, adventureJourney.levels);
     assert.deepEqual(scenes[1].events, ['resize']);
 });
@@ -296,7 +313,7 @@ test('replaying from the title splash returns to the title splash', (t) => {
     instance.update(1 / 60);
     assert.equal(scenes[2].name, 'createJourneyScene');
     assert.equal(scenes[2].args[2].title, adventureJourney.title);
-    assert.equal(scenes[2].args[5].arrival, false);
+    assert.equal(scenes[2].args[5].arrival, undefined);
 });
 
 test('returning players and seen stories go straight to the journey; dev can force the film', (t) => {
@@ -305,4 +322,72 @@ test('returning players and seen stories go straight to the journey; dev can for
     assert.equal(returning.scenes[0].name, 'createJourneyScene');
     assert.equal(returning.scenes[0].args[1], 'sun-moon');
     assert.equal(opening(t, { seen: true, forceStory: true }).scenes[0].name, 'createStoryScene');
+});
+
+test('every registered film validates', () => {
+    for (const story of Object.values(storyDefinitions)) validateStory(story);
+    assert.deepEqual(
+        Object.values(storyDefinitions)
+            .filter((s) => s.trigger.type === 'afterLevel')
+            .map((s) => [s.id, s.trigger.level]),
+        [
+            ['morvak-warning', 'returning-glade'],
+            ['light-returns', 'dusk-ring']
+        ]
+    );
+    const offstage = clone(storyDefinitions['light-returns']);
+    offstage.steps.unshift({ type: 'say', speaker: 'princess', text: 'Hej' });
+    assert.throws(() => validateStory(offstage), /not on stage/);
+    const unnamed = clone(storyDefinitions['light-returns']);
+    unnamed.steps.unshift({ type: 'voice', speaker: 'warlord', text: 'Hej' });
+    assert.throws(() => validateStory(unnamed), /required for a speaker/);
+});
+
+test('Morvak summons the warden, leaves, and the film ends on black where the warden stands', (t) => {
+    const { player, run, finished, tones, fades } = fixture(t, storyDefinitions['morvak-warning']);
+    assert.equal(player.actor('warden').visible, false);
+    for (let i = 0; i < 4000 && !player.done; i++) {
+        player.advance();
+        player.advance();
+        run(0.05);
+    }
+    assert.equal(finished(), 1);
+    const warden = player.actor('warden');
+    assert.equal(warden.visible, true);
+    assert.ok(Math.hypot(warden.x, warden.z + 2.4) < 1e-3, 'it stands where the arena fight begins');
+    assert.equal(player.actor('warlord').visible, false);
+    assert.equal(fades.at(-1), 1);
+    assert.equal(tones.at(-1), 'black');
+});
+
+test('the closing film waits on its ending card, and only its button ends the film', (t) => {
+    const { player, run, finished, endings, lines } = fixture(t, storyDefinitions['light-returns']);
+    for (let i = 0; i < 4000 && !endings.length; i++) {
+        player.advance();
+        player.advance();
+        run(0.05);
+    }
+    assert.ok(lines.some((line) => line.speaker === 'Prinsessan Liora' && line.tone === 'princess'));
+    assert.equal(endings.length, 1);
+    assert.equal(endings[0].button, 'Spela igen');
+    run(5);
+    assert.equal(finished(), 0, 'the card waits');
+    player.advance();
+    assert.equal(finished(), 1);
+});
+
+test('the development shortcut plays any film, then continues where the journey would', (t) => {
+    const { scenes, progress } = opening(t);
+    const preview = createStoryPreviewScene({}, progress, storyDefinitions['morvak-warning']);
+    t.after(() => preview.destroy());
+    const film = scenes.at(-1);
+    assert.equal(film.name, 'createStoryScene');
+    assert.equal(film.args[1].id, 'morvak-warning');
+    film.onUpdate = () => film.args[2]();
+    preview.update(1 / 60);
+    const next = scenes.at(-1);
+    assert.equal(next.name, 'createJourneyScene');
+    assert.equal(next.args[1], 'dusk-ring');
+    assert.equal(next.args[2].title, undefined);
+    assert.equal(next.args[5].arrival, 'black');
 });

@@ -165,3 +165,16 @@ test('unfinished or malformed former-finale completions never unlock the sixth a
         assert.equal(progress.isUnlocked('returning-glade'), false);
     }
 });
+
+test('a completed glade finale unlocks Skymningsringen without marking it completed', () => {
+    const seven = [...levels, 'dusk-ring'];
+    const disk = storage(JSON.stringify({ version: 1, furthestLevelId: 'returning-glade', completedLevelIds: levels }));
+    const progress = new ProgressStore(seven, () => disk);
+    assert.equal(progress.checkpoint, 'dusk-ring');
+    assert.equal(progress.isUnlocked('dusk-ring'), true);
+    assert.equal(progress.isCompleted('dusk-ring'), false);
+    const unfinished = storage(
+        JSON.stringify({ version: 1, furthestLevelId: 'returning-glade', completedLevelIds: levels.slice(0, 5) })
+    );
+    assert.equal(new ProgressStore(seven, () => unfinished).checkpoint, 'returning-glade');
+});

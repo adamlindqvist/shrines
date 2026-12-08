@@ -1,6 +1,7 @@
 import type { AppContext, SceneInstance } from '../app/context';
 import type { ProgressStore } from '../app/progress';
 import type { StoryStore } from '../app/story-progress';
+import { storyEndTone } from '../gameplay/cutscene';
 import { adventureJourney } from '../levels';
 import { storyDefinitions } from '../levels/story';
 import type { JourneyDefinition, StoryDefinition } from '../levels/types';
@@ -54,7 +55,13 @@ export function createOpeningScene(
                           pending ??= 'story';
                       },
                       // The first film ends in the shrine's light, which the area fades in from.
-                      arrival: next === 'play'
+                      arrival: next === 'play' ? 'light' : undefined,
+                      stories: {
+                          list: Object.values(storyDefinitions).filter((s) => s.trigger.type === 'afterLevel'),
+                          hasSeen: (id) => stories.hasSeen(id),
+                          markSeen: (id) => stories.markSeen(id),
+                          play: (film, onDone) => createStoryScene(context, film, onDone)
+                      }
                   }
               );
     let active = forceStory || (fresh && !stories.hasSeen(story.id)) ? create('story', 'play') : create('journey');
@@ -71,6 +78,47 @@ export function createOpeningScene(
         resize: () => active.resize(),
         destroy() {
             pending = null;
+            active.destroy();
+        }
+    };
+}
+
+/**
+ * Development shortcut: plays any film without recording it as seen, then continues where the
+ * journey would: the area after its trigger level (fading in from the film's last colour), or
+ * Meadow after the final film.
+ */
+export function createStoryPreviewScene(
+    context: AppContext,
+    progress: ProgressStore,
+    story: StoryDefinition,
+    journey: JourneyDefinition = adventureJourney
+): SceneInstance {
+    const trigger = story.trigger;
+    const after = trigger.type === 'afterLevel' ? journey.levels[journey.levels.indexOf(trigger.level) + 1] : undefined;
+    let pending = false;
+    let active = createStoryScene(context, story, () => {
+        pending = true;
+    });
+    return {
+        update(dt) {
+            active.update(dt);
+            if (!pending) return;
+            pending = false;
+            active.destroy();
+            active = createJourneyScene(
+                context,
+                after ?? journey.levels[0],
+                { ...journey, title: undefined },
+                progress,
+                true,
+                { arrival: storyEndTone(story) }
+            );
+            active.resize();
+        },
+        resize: () => active.resize(),
+        destroy() {
+            pending = false;
             active.destroy();
         }
     };

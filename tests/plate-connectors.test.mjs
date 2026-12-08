@@ -104,7 +104,8 @@ test('only opted-in plates create connectors, after all authored objects exist',
         const connections = {
             'sun-gate': ['portal-plate', 'sun-portal-plate'],
             'lantern-lake': ['moon-lantern', 'sun-lantern'],
-            'returning-glade': ['shrine-moon', 'shrine-sun']
+            'returning-glade': ['shrine-moon', 'shrine-sun'],
+            'dusk-ring': ['south-sun', 'south-moon']
         };
         const connection = connections[definition.id];
         if (!connection) {

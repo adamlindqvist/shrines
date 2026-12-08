@@ -38,7 +38,7 @@ export class Sword {
         this.activePending = false;
         return pending;
     }
-    private readonly hitThisSwing = new Set<Slime>();
+    private readonly hitThisSwing = new Set<object>();
 
     tick(dt: number) {
         this.cooldown = Math.max(0, this.cooldown - dt);
@@ -88,6 +88,22 @@ export class Sword {
             e.vx = (dx / (dist || 1)) * push;
             e.vz = (dz / (dist || 1)) * push;
         }
+    }
+
+    /**
+     * True once per swing when a body of `radius` at (x, z) is inside the active cut from
+     * (px, pz). `key` identifies the body for the one-hit-per-swing rule.
+     */
+    strikes(key: object, px: number, pz: number, x: number, z: number, radius: number) {
+        if (this.swing < SWORD.activeUntil || this.swing > SWORD.activeFrom || this.hitThisSwing.has(key)) return false;
+        const dx = x - px,
+            dz = z - pz,
+            dist = Math.hypot(dx, dz);
+        if (dist > SWORD.reach + radius) return false;
+        const facing = (dx * Math.sin(this.heading) + dz * Math.cos(this.heading)) / (dist || 1);
+        if (dist > SWORD.pointBlank + radius && facing < Math.cos(SWORD.cone)) return false;
+        this.hitThisSwing.add(key);
+        return true;
     }
 
     reset() {

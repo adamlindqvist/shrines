@@ -1,4 +1,5 @@
 import type { CutsceneScreen, DialogueLine, FadeTone } from '../gameplay/cutscene';
+import type { StoryEnding } from '../levels/types';
 
 /**
  * Story overlay: a fade curtain, a skip button and the dialogue panel at the bottom.
@@ -11,6 +12,7 @@ export class StoryOverlay implements CutsceneScreen {
     private readonly name: HTMLElement;
     private readonly said: HTMLElement;
     private readonly pending: HTMLElement;
+    private readonly endingEl: HTMLElement;
     private lastText = '';
     private lastShown = -1;
     private opacity = -1;
@@ -18,7 +20,7 @@ export class StoryOverlay implements CutsceneScreen {
     constructor(onAdvance: () => void, onSkip: () => void) {
         const root = document.createElement('div');
         root.id = 'story';
-        root.innerHTML = `<div class="story-curtain"></div><button class="story-skip" type="button">Hoppa över <span aria-hidden="true">⏭</span></button><section class="dialogue" hidden aria-live="polite"><div class="dialogue-name"></div><p class="dialogue-text"><span class="said"></span><span class="pending" aria-hidden="true"></span></p><span class="dialogue-next" aria-hidden="true">▸</span></section>`;
+        root.innerHTML = `<div class="story-curtain"></div><button class="story-skip" type="button">Hoppa över <span aria-hidden="true">⏭</span></button><section class="dialogue" hidden aria-live="polite"><div class="dialogue-name"></div><p class="dialogue-text"><span class="said"></span><span class="pending" aria-hidden="true"></span></p><span class="dialogue-next" aria-hidden="true">▸</span></section><div class="story-ending" hidden><div class="end-card"><span class="end-icon">✨</span><h1></h1><p></p><button type="button"></button></div></div>`;
         const find = (selector: string) => root.querySelector<HTMLElement>(selector)!;
         this.curtain = find('.story-curtain');
         this.panel = find('.dialogue');
@@ -33,8 +35,25 @@ export class StoryOverlay implements CutsceneScreen {
             event.stopPropagation();
             onAdvance();
         };
+        this.endingEl = find('.story-ending');
+        const endButton = this.endingEl.querySelector<HTMLButtonElement>('button')!;
+        endButton.onclick = onAdvance;
+        endButton.onpointerdown = (event) => event.stopPropagation();
         this.root = root;
         document.body.appendChild(root);
+    }
+
+    /** Shows the closing card over the final frame; its button continues. */
+    ending(card: StoryEnding) {
+        const el = this.endingEl;
+        el.querySelector('h1')!.textContent = card.title;
+        el.querySelector('p')!.textContent = card.copy;
+        const button = el.querySelector<HTMLButtonElement>('button')!;
+        button.textContent = card.button;
+        el.hidden = false;
+        // The skip button would only repeat the card's action.
+        this.root.querySelector<HTMLElement>('.story-skip')!.hidden = true;
+        button.focus();
     }
 
     say(line: DialogueLine) {

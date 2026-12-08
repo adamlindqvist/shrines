@@ -1,4 +1,5 @@
 import { level as driftingStonesLevel, scene as driftingStonesScene } from './drifting-stones';
+import { level as duskRingLevel, scene as duskRingScene } from './dusk-ring';
 import { level as lanternLakeLevel, scene as lanternLakeScene } from './lantern-lake';
 import { level as meadowLevel, scene as meadowScene } from './meadow';
 import { level as returningGladeLevel, scene as returningGladeScene } from './returning-glade';
@@ -12,7 +13,8 @@ export const sceneDefinitions: Record<string, SceneDefinition> = {
     'sun-gate': sunGateScene,
     'drifting-stones': driftingStonesScene,
     'lantern-lake': lanternLakeScene,
-    'returning-glade': returningGladeScene
+    'returning-glade': returningGladeScene,
+    'dusk-ring': duskRingScene
 };
 export const levelDefinitions: Record<string, LevelDefinition> = {
     meadow: meadowLevel,
@@ -20,10 +22,11 @@ export const levelDefinitions: Record<string, LevelDefinition> = {
     'sun-gate': sunGateLevel,
     'drifting-stones': driftingStonesLevel,
     'lantern-lake': lanternLakeLevel,
-    'returning-glade': returningGladeLevel
+    'returning-glade': returningGladeLevel,
+    'dusk-ring': duskRingLevel
 };
 export const adventureJourney: JourneyDefinition = {
-    levels: ['meadow', 'sun-moon', 'sun-gate', 'drifting-stones', 'lantern-lake', 'returning-glade'],
+    levels: ['meadow', 'sun-moon', 'sun-gate', 'drifting-stones', 'lantern-lake', 'returning-glade', 'dusk-ring'],
     restart: 'meadow',
     title: {
         eyebrow: 'Ett äventyr',

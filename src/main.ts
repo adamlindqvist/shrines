@@ -5,9 +5,10 @@ import { registerGameUpdates } from './app/pwa-updates';
 import { SceneHost } from './app/scene-host';
 import { StoryStore } from './app/story-progress';
 import { adventureJourney } from './levels';
+import { storyDefinitions } from './levels/story';
 import { scenes } from './scenes';
 import type { SceneName } from './scenes';
-import { createOpeningScene } from './scenes/opening';
+import { createOpeningScene, createStoryPreviewScene } from './scenes/opening';
 
 /** Default adventure startup resumes saved progress; other IDs override it for inspection. */
 const SCENE: SceneName = 'meadow';
@@ -26,12 +27,22 @@ const opening = (forceStory = false) =>
     host.load((appContext) =>
         createOpeningScene(appContext, progress, stories, { allowLockedLevels: import.meta.env.DEV, forceStory })
     );
+/** Development: plays any film by id (`intro` replays the opening), then continues the journey. */
+const playStory = (id = 'intro') => {
+    const story = storyDefinitions[id];
+    if (!story) throw new Error(`Unknown story: ${id}. Try: ${Object.keys(storyDefinitions).join(', ')}`);
+    if (story.trigger.type === 'newGame') opening(true);
+    else host.load((appContext) => createStoryPreviewScene(appContext, progress, story));
+};
+const requestedStory = import.meta.env.DEV ? new URLSearchParams(location.search).get('story') : null;
 if (requestedScene) {
     // Development inspections are isolated from the player's save and unlocks.
     host.load(scenes[requestedScene]);
+} else if (requestedStory !== null) {
+    // Development: `?story` replays the opening film; `?story=morvak-warning` plays another film.
+    playStory(requestedStory || undefined);
 } else if (SCENE === adventureJourney.restart) {
-    // Development: `?story` replays the opening film even after it has been seen.
-    opening(import.meta.env.DEV && new URLSearchParams(location.search).has('story'));
+    opening();
 } else {
     host.load(scenes[SCENE]);
 }
@@ -45,8 +56,8 @@ if (import.meta.env.DEV) {
                 if (!Object.hasOwn(scenes, name)) throw new Error(`Unknown scene: ${name}`);
                 host.load(scenes[name]);
             },
-            /** Plays the opening story, then continues into the journey. */
-            story: () => opening(true),
+            /** Plays a film by id (default: the opening), then continues into the journey. */
+            story: playStory,
             unload: () => host.unload()
         }
     });

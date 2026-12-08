@@ -403,6 +403,9 @@ function gameFixture(t, overrides = {}) {
             portals: [portal],
             slimes: [slime],
             hearts: [heart],
+            wardens: [],
+            wardenHearts: [],
+            pillars: [],
             bridges: []
         },
         scene: {

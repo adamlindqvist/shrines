@@ -790,6 +790,22 @@ kbd {
         transform: translateX(3px);
     }
 }
+.story-ending {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 14px;
+    pointer-events: auto;
+    animation: title-in 0.5s ease-out;
+}
+.story-ending[hidden],
+.story-skip[hidden] {
+    display: none;
+}
+#arrival[data-tone='black'] {
+    background: #1e2a24;
+}
 .title-card .secondary-button + .secondary-button {
     margin-top: 2px;
 }

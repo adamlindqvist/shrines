@@ -136,9 +136,11 @@ export function validateLevel(level: LevelDefinition, scene: SceneDefinition) {
             case 'plateActive':
                 reference(c.target, 'plate', path);
                 break;
-            case 'enemyDefeated':
-                reference(c.target, 'slime', path);
+            case 'enemyDefeated': {
+                const type = objects.get(c.target)?.type;
+                if (type !== 'slime' && type !== 'warden') fail(path, `${c.target} must reference a slime or warden`);
                 break;
+            }
             case 'portalReached':
                 reference(c.target, 'portal', path);
                 break;
@@ -151,7 +153,12 @@ export function validateLevel(level: LevelDefinition, scene: SceneDefinition) {
     };
     for (const [i, object] of [...scene.scenery, ...scene.objects].entries()) {
         if (object.type === 'gate') condition(object.openWhen, `objects[${i}].openWhen`);
+        if (object.type === 'lightPillar') reference(object.plate, 'plate', `objects[${i}].plate`);
     }
+    const all = [...scene.scenery, ...scene.objects];
+    if (all.filter((o) => o.type === 'warden').length > 1) fail('objects', 'at most one warden per level');
+    if (all.some((o) => o.type === 'warden') && !all.some((o) => o.type === 'lightPillar'))
+        fail('objects', 'a warden needs at least one lightPillar to break its veil');
     for (const [i, object] of [...scene.scenery, ...scene.objects].entries()) {
         if (object.type !== 'plate') continue;
         if (object.showDependency !== undefined && typeof object.showDependency !== 'boolean')
@@ -198,6 +205,7 @@ export function validateLevel(level: LevelDefinition, scene: SceneDefinition) {
 
 /** Story scenes hold scenery only; gameplay objects belong to levels. */
 const STORY_SCENERY = new Set<SceneObject['type']>([
+    'lightPillar',
     'tree',
     'rock',
     'bush',
@@ -240,8 +248,6 @@ export function validateStory(story: StoryDefinition) {
         inside(at, `actors.${actor}`);
         visible.set(actor, !at.hidden);
     }
-    for (const actor of visible.keys())
-        if (!story.names[actor as keyof typeof story.names]) fail(`names.${actor}`, 'is required');
     const seconds = (value: number, path: string) => {
         if (value < 0) fail(path, 'must not be negative');
     };
@@ -250,7 +256,11 @@ export function validateStory(story: StoryDefinition) {
         if ('seconds' in step) seconds(step.seconds, `${path}.seconds`);
         switch (step.type) {
             case 'say':
-                if (!visible.get(step.speaker)) fail(`${path}.speaker`, `${step.speaker} is not on stage`);
+            case 'voice':
+                // Only on-stage actors speak aloud; a voice may come from offstage.
+                if (step.type === 'say' && !visible.get(step.speaker))
+                    fail(`${path}.speaker`, `${step.speaker} is not on stage`);
+                if (!story.names[step.speaker]) fail(`names.${step.speaker}`, 'is required for a speaker');
                 if (!step.text) fail(`${path}.text`, 'is required');
                 break;
             case 'narrate':
@@ -285,5 +295,8 @@ export function validateStory(story: StoryDefinition) {
         }
     };
     if (!story.steps.length) fail('steps', 'requires at least one step');
+    if (story.ending)
+        for (const key of ['title', 'copy', 'button'] as const)
+            if (!story.ending[key]) fail(`ending.${key}`, 'is required');
     story.steps.forEach((step, i) => check(step, `steps[${i}]`));
 }

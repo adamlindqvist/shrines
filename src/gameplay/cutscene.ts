@@ -1,9 +1,10 @@
 import type { Entity } from 'playcanvas';
 
-import type { StoryActor, StoryDefinition, StoryMood, StoryPose, StoryStep } from '../levels/types';
+import type { StoryActor, StoryDefinition, StoryEnding, StoryMood, StoryPose, StoryStep } from '../levels/types';
 import type { AdventurerHandles, RestTransform } from '../objects/adventurer';
 import type { PrincessHandles } from '../objects/princess';
 import type { DarkPortalHandles } from '../objects/story-effects';
+import type { WardenHandles } from '../objects/warden';
 import type { WarlordHandles } from '../objects/warlord';
 
 import { PlayerController } from './player';
@@ -32,6 +33,7 @@ export type StoryCast = {
     hero: AdventurerHandles;
     princess?: PrincessHandles;
     warlord?: WarlordHandles;
+    warden?: WardenHandles;
     portal: DarkPortalHandles;
     /** Capture shell parented to the princess root. */
     crystal: Entity;
@@ -50,6 +52,13 @@ export type ShrinePortal = {
 /** Colour behind a fade: black, or the warm portal light an area's arrival fades in from. */
 export type FadeTone = 'black' | 'light';
 
+/** The colour a film ends on, if it ends covered, so the next area can fade in from it. */
+export function storyEndTone(story: StoryDefinition): FadeTone | undefined {
+    const fades = story.steps.flatMap((step) => (step.type === 'parallel' ? step.steps : [step]));
+    const last = fades.filter((step) => step.type === 'fade').at(-1);
+    return last && last.type === 'fade' && last.to !== 'clear' ? last.to : undefined;
+}
+
 /** One dialogue line as it should currently read. */
 export type DialogueLine = {
     /** Null for narration. */
@@ -67,6 +76,8 @@ export type CutsceneScreen = {
     hideDialogue(): void;
     /** 0 is clear, 1 is fully covered by `tone`. */
     fade(opacity: number, tone: FadeTone): void;
+    /** Shows the closing card; its button calls the player's `advance`. */
+    ending(card: StoryEnding): void;
 };
 
 export type CutsceneCamera = {
@@ -123,9 +134,13 @@ class Actor {
     readonly entity: Entity;
     private readonly rest: RestTransform[];
     private readonly hero?: PlayerController;
-    private readonly handles: AdventurerHandles | PrincessHandles | WarlordHandles;
+    private readonly handles: AdventurerHandles | PrincessHandles | WarlordHandles | WardenHandles;
 
-    constructor(kind: StoryActor, handles: AdventurerHandles | PrincessHandles | WarlordHandles, visible: boolean) {
+    constructor(
+        kind: StoryActor,
+        handles: AdventurerHandles | PrincessHandles | WarlordHandles | WardenHandles,
+        visible: boolean
+    ) {
         this.kind = kind;
         this.handles = handles;
         this.entity = handles.entity;
@@ -216,6 +231,17 @@ class Actor {
             return;
         }
         const restOf = (entity: Entity) => this.rest.find((pose) => pose.entity === entity)!;
+        if (this.kind === 'warden') {
+            // A heavy, slow rock from side to side and a breathing swell.
+            const h = this.handles as WardenHandles;
+            const sway = Math.sin(this.stride) * this.gait;
+            h.body.setLocalPosition(0, Math.abs(sway) * 0.08 + drop, 0);
+            h.body.setLocalScale(1, 1 + breathe * 2, 1);
+            h.body.setLocalEulerAngles(lean, 0, sway * 6);
+            h.leftArm.setLocalEulerAngles(sway * 12 - arms - arm, 0, 0);
+            h.rightArm.setLocalEulerAngles(-sway * 12 - arms - arm, 0, 0);
+            return;
+        }
         if (this.kind === 'princess') {
             const h = this.handles as PrincessHandles;
             const bob = 0.5 * (1 - Math.cos(2 * this.stride)) * 0.03 * this.gait;
@@ -269,6 +295,7 @@ export class CutscenePlayer {
     private mood = 0;
     private fadeOpacity = 1;
     private fadeTone: FadeTone = 'black';
+    private showingEnding = false;
     private portalOpen = 0;
     private crystalSize = 0;
     private shockwave = { t: 0, x: 0, z: 0 };
@@ -295,6 +322,7 @@ export class CutscenePlayer {
         if (cast.princess)
             this.actors.set('princess', new Actor('princess', cast.princess, !story.actors.princess?.hidden));
         if (cast.warlord) this.actors.set('warlord', new Actor('warlord', cast.warlord, !story.actors.warlord?.hidden));
+        if (cast.warden) this.actors.set('warden', new Actor('warden', cast.warden, !story.actors.warden?.hidden));
         cast.crystal.setLocalScale(0, 0, 0);
         cast.shockwave.enabled = false;
         // Stories open on black and fade in with their first `fade` step.
@@ -324,8 +352,19 @@ export class CutscenePlayer {
         for (let guard = 0; guard < 64 && !this.done; guard++) {
             if (!this.current) {
                 if (this.index >= this.story.steps.length) {
-                    this.finish();
-                    return;
+                    // A closing card waits for its button; otherwise the film ends here.
+                    if (!this.story.ending) {
+                        // Show the last step's final frame (e.g. a fully faded screen) before ending.
+                        this.apply(dt);
+                        this.finish();
+                        return;
+                    }
+                    if (!this.showingEnding) {
+                        this.showingEnding = true;
+                        this.screen.hideDialogue();
+                        this.screen.ending(this.story.ending);
+                    }
+                    break;
                 }
                 this.current = this.start(this.story.steps[this.index]);
             }
@@ -341,6 +380,7 @@ export class CutscenePlayer {
     /** Reveals the current line, or continues once it is fully shown. */
     advance() {
         if (this.done) return;
+        if (this.showingEnding) this.finish();
         for (const line of this.lines) line.advance();
     }
 
@@ -378,10 +418,12 @@ export class CutscenePlayer {
         };
         switch (step.type) {
             case 'say':
+            case 'voice':
             case 'narrate': {
+                const spoken = step.type !== 'narrate';
                 const line = new DialogueAction(
-                    step.type === 'say' ? this.story.names[step.speaker] : null,
-                    step.type === 'say' ? step.speaker : 'narrator',
+                    spoken ? (this.story.names[step.speaker] ?? null) : null,
+                    spoken ? step.speaker : 'narrator',
                     step.text,
                     this.screen,
                     () => this.lines.delete(line)

@@ -10,6 +10,7 @@ import type { PrincessHandles } from '../objects/princess';
 import type { PortalHandles } from '../objects/puzzle';
 import { createCrystal, createShockwave } from '../objects/story-effects';
 import type { DarkPortalHandles } from '../objects/story-effects';
+import type { WardenHandles } from '../objects/warden';
 import type { WarlordHandles } from '../objects/warlord';
 import type { NatureModels } from '../rendering/nature-pack';
 import { StoryOverlay } from '../ui/dialogue';
@@ -41,6 +42,7 @@ export function createStoryScene(
     if (!nature) return createNatureScene(context, (models) => createStoryScene(context, story, onDone, models));
     let princess: PrincessHandles | undefined;
     let warlord: WarlordHandles | undefined;
+    let warden: WardenHandles | undefined;
     let portal: DarkPortalHandles;
     let shrineHandles: PortalHandles | undefined;
     const world = buildArea(context, story.scene, nature, (builder) => {
@@ -49,6 +51,7 @@ export function createStoryScene(
         const { princess: p, warlord: w } = story.actors;
         if (p) princess = builder.addPrincess(p);
         if (w) warlord = builder.addWarlord(w);
+        if (story.actors.warden) warden = builder.addWarden(story.actors.warden);
     });
     const props = world.builder.props;
     // The shrine portal reuses the gameplay opening, on flat story ground with no reach checks.
@@ -61,6 +64,7 @@ export function createStoryScene(
         hero: world.cast.player,
         princess,
         warlord,
+        warden,
         portal: portal!,
         crystal: createCrystal(props, princess?.entity ?? world.root),
         shockwave: createShockwave(props, world.root),

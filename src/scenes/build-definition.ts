@@ -1,4 +1,5 @@
 import type { AdventureCast } from '../gameplay/adventure';
+import { WARDEN } from '../gameplay/warden';
 import type { SceneDefinition, SceneObject } from '../levels/types';
 
 import type { SceneBuilder } from './builder';
@@ -20,6 +21,9 @@ export function buildDefinition(
         portals: [],
         slimes: [],
         hearts: [],
+        wardens: [],
+        wardenHearts: [],
+        pillars: [],
         bridges: [],
         gates: [],
         platforms: []
@@ -68,6 +72,14 @@ export function buildDefinition(
             case 'slime':
                 cast.slimes.push(builder.addSlime(object));
                 cast.hearts.push(builder.addHeartPickup(object));
+                break;
+            case 'warden':
+                cast.wardens.push(builder.addWarden(object));
+                // One heart for each cleared phase but the last.
+                for (let i = 1; i < WARDEN.phases; i++) cast.wardenHearts.push(builder.addHeartPickup(object));
+                break;
+            case 'lightPillar':
+                cast.pillars.push(builder.addLightPillar(object));
                 break;
             case 'pier':
                 builder.addPier(object);
